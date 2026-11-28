@@ -616,19 +616,25 @@ function diffText(v) {            // 바뀐 값 목록에 보여 줄 값 (참/�
   if (typeof v === "boolean") return v ? "사용" : "끔";
   if (v === null || v === undefined || v === "") return "(비어 있음)";
   if (typeof v === "number") return String(Math.round(v * 1e6) / 1e6);
+  if (Array.isArray(v) && v.length && v.every((x) => Array.isArray(x) && x.length === 2 && typeof x[0] === "string")) {      // 장비 잠재옵션 줄: [[옵션, 값], ...]
+    const rows = v.filter(([k]) => k).map(([k, x]) => (GEAR_KOR[k] || k) + " " + x);
+    return rows.length ? rows.join(", ") : "(없음)";
+  }
   if (Array.isArray(v)) return v.every((x) => x === null || typeof x !== "object") ? (v.length ? v.join(", ") : "(없음)") : JSON.stringify(v);
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }
 function diffRows(saved, cur) {     // 저장한 값과 지금 값에서 다른 칸 [{이름, 저장, 현재}] (저장값에 없는 칸은 기본값으로 비교한다)
   const rows = [];
+  let n = null;                                               // 지금 보고 있는 입력 칸의 이름 (안쪽 항목 이름을 화면 이름으로 바꿀 때 쓴다)
+  const keyKor = (name, k) => (GEAR_NAMES.includes(name) ? GEAR_KOR[k] : S.byName[name] && S.byName[name].kind === "spec" ? STAT_KOR[k] : null) || k;
   const walk = (label, a, b) => {
     if (same(a, b)) return;
     const obj = (x) => x && typeof x === "object" && !Array.isArray(x);
-    if (obj(a) && obj(b)) { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) walk(label + " › " + k, a[k], b[k]); return; }
+    if (obj(a) && obj(b)) { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) walk(label + " › " + keyKor(n, k), a[k], b[k]); return; }
     rows.push({ name: label, a: diffText(a), b: diffText(b) });
   };
-  for (const n of new Set([...Object.keys(saved), ...Object.keys(cur)])) {
+  for (n of new Set([...Object.keys(saved), ...Object.keys(cur)])) {
     if (!S.byName[n]) continue;
     const it = S.byName[n];
     walk(it.label || n, n in saved ? saved[n] : S.defaults[n], n in cur ? cur[n] : S.defaults[n]);
