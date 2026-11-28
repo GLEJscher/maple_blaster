@@ -341,7 +341,7 @@ const store = {
   sel.value = ok.includes(cur) ? cur : "1";
   const apply = () => document.documentElement.style.setProperty("--fs", sel.value);
   apply();
-  sel.addEventListener("change", () => { apply(); store.set("blaster-dpm:fontsize", sel.value); });
+  sel.addEventListener("change", () => { apply(); store.set("blaster-dpm:fontsize", sel.value); if (typeof S !== "undefined" && S.result && !document.getElementById("view-analysis").hidden) renderAnalysis(); });      // 분석 그래프는 글자 크기에 맞춰 다시 그린다
 })();
 
 (function () {            // 화면 색 선택
@@ -1557,7 +1557,7 @@ function renderAnalysis() {
     tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(["sum", "tl"][i] === k)));
     paneSum.hidden = k !== "sum"; paneTl.hidden = k !== "tl";
     if (k === "tl" && !paneTl.firstChild) {      // 숨겨진 상태에서는 너비를 잴 수 없어서 처음 보일 때 그린다
-      const c = el("section", { class: "card" }, el("div", { class: "cardhead" }, el("h2", { text: "버프·스킬 타임라인" })), el("p", { class: "sub2", text: "가로축은 시간입니다. 위에서부터 초당 데미지, 버프가 켜져 있던 구간(막대), 데미지가 발생한 공격 스킬(점)입니다. 그래프에 마우스를 올리면 그 순간 켜진 버프를 보여 줍니다. 파란 음영은 분석 구간입니다." }));
+      const c = el("section", { class: "card tl" }, el("div", { class: "cardhead" }, el("h2", { text: "버프·스킬 타임라인" })), el("p", { class: "sub2", text: "가로축은 시간입니다. 위에서부터 초당 데미지, 버프가 켜져 있던 구간(막대), 데미지가 발생한 공격 스킬(점)입니다. 그래프에 마우스를 올리면 그 순간 켜진 버프를 보여 줍니다. 파란 음영은 분석 구간입니다." }));
       paneTl.append(c); renderTimeline(c, r);
     }
   };
@@ -1574,38 +1574,40 @@ function renderAnalysis() {
 function renderTimeline(card, r) {
   const buffs = r.buff_log || [], hits = r.hits || [];
   const names = []; for (const b of buffs) if (!names.includes(b.name)) names.push(b.name);
+  const fs = Math.max(0.8, parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs")) || 1);      // 글자 크기 설정: 글자뿐 아니라 줄 높이와 라벨 칸도 같이 키운다
   const narrow = (card.clientWidth || 640) < 520;
-  const mL = narrow ? 92 : 140, mR = 14, DH = 96, BL = 17, HL = 14, GAP = 26, T = 8;
-  const H = T + 16 + DH + GAP + names.length * BL + GAP + hits.length * HL + 24;
+  const mL = Math.round((narrow ? 92 : 150) * fs), mR = 14, DH = Math.round(96 * fs), BL = Math.round(17 * fs), HL = Math.round(14 * fs), GAP = Math.round(26 * fs), T = 8;
+  const H = T + Math.round(16 * fs) + DH + GAP + names.length * BL + GAP + hits.length * HL + Math.round(24 * fs);
   const { box, svg, W } = chartBox(card, H);
   const tmax = r.sim_time, X = (t) => mL + (t / tmax) * (W - mL - mR);
-  const yD0 = T + 16, yB0 = yD0 + DH + GAP, yH0 = yB0 + names.length * BL + GAP, yEnd = yH0 + hits.length * HL;
+  const yD0 = T + Math.round(16 * fs), yB0 = yD0 + DH + GAP, yH0 = yB0 + names.length * BL + GAP, yEnd = yH0 + hits.length * HL;
   const lab = (x, y, t, cls, anchor) => { const e = sv("text", { x, y, class: cls, "text-anchor": anchor || "start" }, svg); e.textContent = t; return e; };
-  const cut = (t) => (narrow && t.length > 7 ? t.slice(0, 6) + "…" : t);
+  const maxCh = fs > 1.2 ? 5 : 6, cut = (t) => (narrow && t.length > maxCh + 1 ? t.slice(0, maxCh) + "…" : t);
+  const lane = (y, h, t) => { const e = lab(mL - 8, y + h / 2 + 4 * fs, cut(t), "tll", "end"); const q = sv("title", {}, e); q.textContent = t; };      // 줄여 쓴 이름도 마우스를 올리면 전체 이름이 나온다
   // 분석 구간 음영과 세로 눈금
   sv("rect", { x: X(r.window[0]), y: yD0, width: Math.max(0, X(r.window[1]) - X(r.window[0])), height: yEnd - yD0, fill: "var(--s1)", opacity: .07 }, svg);
   const ax = sv("g", { class: "axis" }, svg);
-  for (const v of niceTicks(tmax, narrow ? 4 : 8)) if (v <= tmax) { sv("line", { x1: X(v), x2: X(v), y1: yD0, y2: yEnd, class: "gridl" }, ax); const t = sv("text", { x: X(v), y: yEnd + 16, "text-anchor": "middle" }, ax); t.textContent = v + "초"; }
+  for (const v of niceTicks(tmax, narrow ? Math.max(2, Math.round(4 / fs)) : 8)) if (v <= tmax) { sv("line", { x1: X(v), x2: X(v), y1: yD0, y2: yEnd, class: "gridl" }, ax); const t = sv("text", { x: X(v), y: yEnd + 16, "text-anchor": "middle" }, ax); t.textContent = v + "초"; }
   // 1) 초당 데미지
-  lab(4, T + 10, "초당 데미지", "tlh"); lab(mL - 8, yD0 + 12, fmtDmg(Math.max(...r.sec)), "tll", "end"); lab(mL - 8, yD0 + DH, "0", "tll", "end");
+  lab(4, T + 10 * fs, "초당 데미지", "tlh"); lab(mL - 8, yD0 + 12 * fs, fmtDmg(Math.max(...r.sec)), "tll", "end"); lab(mL - 8, yD0 + DH, "0", "tll", "end");
   const smax = Math.max(1, ...r.sec), bw = Math.max(1, (W - mL - mR) / r.sec.length - 0.6);
   r.sec.forEach((v, i) => { if (v > 0) { const h = v / smax * DH; sv("rect", { x: X(i), y: yD0 + DH - h, width: bw, height: h, fill: "var(--s1)", opacity: .85 }, svg); } });
   sv("line", { x1: mL, x2: W - mR, y1: yD0 + DH, y2: yD0 + DH, class: "gridl" }, svg);
   // 2) 버프 구간 (막대)
-  lab(4, yB0 - 10, "버프 지속 구간", "tlh");
+  lab(4, yB0 - 10 * fs, "버프 지속 구간", "tlh");
   names.forEach((nm, i) => {
     const y = yB0 + i * BL, c = "var(--s" + (i % 8 + 1) + ")";
     if (i % 2 === 0) sv("rect", { x: mL, y, width: W - mL - mR, height: BL, fill: "var(--ink)", opacity: .035 }, svg);
-    lab(mL - 8, y + BL / 2 + 4, cut(nm), "tll", "end");
-    for (const b of buffs) if (b.name === nm) { const x0 = X(Math.min(b.start, tmax)), x1 = X(Math.min(b.end, tmax)); sv("rect", { x: x0, y: y + 2.5, width: Math.max(1.5, x1 - x0), height: BL - 5, rx: 3, fill: c, opacity: .9 }, svg); }
+    lane(y, BL, nm);
+    for (const b of buffs) if (b.name === nm) { const x0 = X(Math.min(b.start, tmax)), x1 = X(Math.min(b.end, tmax)); sv("rect", { x: x0, y: y + 2.5 * fs, width: Math.max(1.5, x1 - x0), height: BL - 5 * fs, rx: 3, fill: c, opacity: .9 }, svg); }
   });
   // 3) 공격 스킬 (점): 데미지가 발생한 시각
-  lab(4, yH0 - 10, "공격 스킬 (데미지가 발생한 시각)", "tlh");
+  lab(4, yH0 - 10 * fs, "공격 스킬 (데미지가 발생한 시각)", "tlh");
   hits.forEach((h, i) => {
     const y = yH0 + i * HL;
     if (i % 2 === 0) sv("rect", { x: mL, y, width: W - mL - mR, height: HL, fill: "var(--ink)", opacity: .035 }, svg);
-    lab(mL - 8, y + HL / 2 + 4, cut(h.name), "tll", "end");
-    sv("path", { d: h.times.map((t) => "M" + X(t).toFixed(1) + "," + (y + HL / 2) + "h0.01").join(""), stroke: colorOf(h.name), "stroke-width": 3.4, "stroke-linecap": "round", fill: "none" }, svg);
+    lane(y, HL, h.name);
+    sv("path", { d: h.times.map((t) => "M" + X(t).toFixed(1) + "," + (y + HL / 2) + "h0.01").join(""), stroke: colorOf(h.name), "stroke-width": 3.4 * Math.min(fs, 1.3), "stroke-linecap": "round", fill: "none" }, svg);
   });
   // 마우스를 올리면 그 순간 켜진 버프를 보여 준다
   const cross = sv("line", { y1: yD0, y2: yEnd, stroke: "var(--ink)", "stroke-width": 1, opacity: .55, visibility: "hidden" }, svg);
