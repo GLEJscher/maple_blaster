@@ -561,7 +561,25 @@ def analyze(ns, state):
     ascent_times = [round(float(t), 2) for t, n in getattr(state, "trace", []) if n == "어센트"]
 
     # 타임라인용: 버프를 켠 구간(쿨타임이 있는 버프만, 도핑/상시 버프 제외)과 공격 스킬별 발동 시각(0.1초 단위로 합침)
-    buff_log = [{"name": nm, "start": round(float(a), 2), "end": round(float(b), 2), "ready": round(float(c), 2)}
+    # 추가타 횟수가 정해진 버프(애프터이미지 쇼크 49회)는 마지막 추가타를 친 시각에 막대가 끝난다 (그림만 바뀌고 계산과 쿨타임은 그대로)
+    proc_cap = {}
+    for v in ns.values():
+        if isinstance(v, ns["BuffSkill"]):
+            for pr in v.procs:
+                if getattr(pr, "limit", None):
+                    proc_cap[v.name] = (pr.skill.name, int(pr.limit))
+    hit_at = {}
+    for t, sname, d in log:
+        hit_at.setdefault(sname, []).append(float(t))
+
+    def used_up(nm, a, b):
+        if nm not in proc_cap:
+            return b
+        sk, cap = proc_cap[nm]
+        ts = [t for t in hit_at.get(sk, []) if a <= t < b]
+        return ts[cap - 1] if len(ts) >= cap else b
+
+    buff_log = [{"name": nm, "start": round(float(a), 2), "end": round(float(used_up(nm, float(a), float(b))), 2), "ready": round(float(c), 2)}
                 for nm, a, b, c in getattr(state, "buff_log", []) if float(c) > float(a) and float(b) < 1e9]
     hit_times = {}
     for t, sname, d in log:
