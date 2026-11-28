@@ -258,6 +258,7 @@ th.sort:hover{color:var(--ink)}
 .ico{width:calc(32px*var(--fs,1));height:calc(32px*var(--fs,1));flex:none;align-self:center;image-rendering:pixelated;border-radius:4px}.fitem .ico{width:calc(32px*var(--fs,1));height:calc(32px*var(--fs,1));vertical-align:middle;margin-right:6px}.tbl td .ico{width:calc(32px*var(--fs,1));height:calc(32px*var(--fs,1));vertical-align:middle;margin-right:6px}
 .fitem{font-size:calc(12.5px*var(--fs,1));font-weight:700;color:var(--accent);margin:0 0 4px;overflow-wrap:anywhere}
 .gearnote{grid-column:1/-1}
+.ruleintro{grid-column:1/-1;font-size:calc(13px*var(--fs,1));color:var(--ink2);line-height:1.65}.ruleintro p{margin:8px 0}.ruleintro .rhead{font-weight:700;color:var(--ink);margin:12px 0 4px}.ruleintro ol,.ruleintro ul{margin:0;padding-left:1.5em}.ruleintro li{margin:3px 0}
 .gearintro{grid-column:1/-1;font-size:calc(12.5px*var(--fs,1));color:var(--ink2);line-height:1.55;margin:-2px 0 2px}
 </style>
 <script>
@@ -411,7 +412,7 @@ async function boot() {
     S.py.globals.set("SKILLS_SRC", skills); S.py.globals.set("ATTR_SRC", attr);
     S.py.runPython("import sys\nsys.path.insert(0,'/home/pyodide')\nimport web_api as w\nw.set_sources(SKILLS_SRC, ATTR_SRC)");
     const d = JSON.parse(S.py.runPython("w.describe_inputs()"));
-    S.items = d.items; S.groups = d.groups; S.gear = d.gear; S.gearIntro = d.gear_intro;
+    S.items = d.items; S.groups = d.groups; S.gear = d.gear; S.gearIntro = d.gear_intro; S.groupIntro = d.group_intro || {};
     for (const ks of Object.values(S.gear)) for (const [k, nm] of ks) GEAR_KOR[k] = nm;
     GEAR_KOR.pot = "잠재옵션"; GEAR_KOR.add = "에디셔널 잠재옵션";
     for (const it of S.items) { S.byName[it.name] = it; if (it.kind !== "calc" && it.kind !== "other") S.defaults[it.name] = clone(it.value); }
@@ -741,6 +742,16 @@ function buildPresets() {
 }
 function updatePresetUI() { if (S.presetUI) S.presetUI(); }
 
+/* 구역 맨 위 설명: 제목 + 문단 + 번호 목록 + 글머리 목록 (읽기 쉽게 나눠서 보여 준다) */
+function buildGroupIntro(d) {
+  const ul = (tag, items) => el(tag, {}, items.map((t) => el("li", { text: t })));
+  return el("div", { class: "ruleintro" },
+    el("div", { class: "subhead", text: d.head }),
+    ...(d.paras || []).map((t) => el("p", { text: t })),
+    d.steps ? el("div", { class: "rhead", text: d.steps_head }) : null, d.steps ? ul("ol", d.steps) : null,
+    d.both ? el("div", { class: "rhead", text: d.both_head }) : null, d.both ? ul("ul", d.both) : null);
+}
+
 /* ============================ 입력 화면 ============================ */
 function buildInputs() {
   const root = $("#inputs"); root.textContent = "";
@@ -779,6 +790,7 @@ function buildInputs() {
     const linkDone = new Set();
     let dopDone = false;
     let lastSub = null;
+    if (S.groupIntro[g]) grid.append(buildGroupIntro(S.groupIntro[g]));
     for (const it of editable) {
       if (it.sub && it.sub !== lastSub) { grid.append(el("div", { class: "subhead", text: it.sub })); lastSub = it.sub; }
       if ((it.name === "LINK_ON" || it.name === "LINK_LVL") && S.byName.LINK_ON && S.byName.LINK_LVL) {
