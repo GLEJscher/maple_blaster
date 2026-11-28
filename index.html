@@ -1593,12 +1593,21 @@ function renderTimeline(card, r) {
   const smax = Math.max(1, ...r.sec), bw = Math.max(1, (W - mL - mR) / r.sec.length - 0.6);
   r.sec.forEach((v, i) => { if (v > 0) { const h = v / smax * DH; sv("rect", { x: X(i), y: yD0 + DH - h, width: bw, height: h, fill: "var(--s1)", opacity: .85 }, svg); } });
   sv("line", { x1: mL, x2: W - mR, y1: yD0 + DH, y2: yD0 + DH, class: "gridl" }, svg);
-  // 2) 버프 구간 (막대)
+  // 2) 버프 구간 (막대) + 쿨타임: 가는 선 = 재사용 대기시간이 도는 중, 빗금 = 쿨이 다 찼는데 아직 쓰지 않은 구간
+  const defs = sv("defs", {}, svg), pat = sv("pattern", { id: "tlhatch", width: 5, height: 5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
+  sv("line", { x1: 0, y1: 0, x2: 0, y2: 5, stroke: "var(--s8)", "stroke-width": 2 }, pat);
+  const gaps = [];      // 쿨이 찼는데 안 쓴 구간 {name, from, to, last}: 다음 사용(없으면 시뮬레이션 끝)까지
+  for (const nm of names) {
+    const cs = buffs.filter((b) => b.name === nm).sort((a, b) => a.start - b.start);
+    cs.forEach((b, k) => { const nx = cs[k + 1], to = nx ? nx.start : tmax; if (b.ready < tmax && to - b.ready >= 1) gaps.push({ name: nm, from: b.ready, to, last: !nx }); });
+  }
   lab(4, yB0 - 10 * fs, "버프 지속 구간", "tlh");
   names.forEach((nm, i) => {
     const y = yB0 + i * BL, c = "var(--s" + (i % 8 + 1) + ")";
     if (i % 2 === 0) sv("rect", { x: mL, y, width: W - mL - mR, height: BL, fill: "var(--ink)", opacity: .035 }, svg);
     lane(y, BL, nm);
+    for (const b of buffs) if (b.name === nm && b.ready > b.end && b.end < tmax) sv("line", { x1: X(b.end), x2: X(Math.min(b.ready, tmax)), y1: y + BL / 2, y2: y + BL / 2, stroke: c, "stroke-width": 1.5, opacity: .55 }, svg);
+    for (const g of gaps) if (g.name === nm) sv("rect", { x: X(g.from), y: y + 2.5 * fs, width: Math.max(2, X(g.to) - X(g.from)), height: BL - 5 * fs, fill: "url(#tlhatch)", opacity: g.last ? .45 : .9 }, svg);
     for (const b of buffs) if (b.name === nm) { const x0 = X(Math.min(b.start, tmax)), x1 = X(Math.min(b.end, tmax)); sv("rect", { x: x0, y: y + 2.5 * fs, width: Math.max(1.5, x1 - x0), height: BL - 5 * fs, rx: 3, fill: c, opacity: .9 }, svg); }
   });
   // 3) 공격 스킬 (점): 데미지가 발생한 시각
@@ -1619,10 +1628,16 @@ function renderTimeline(card, r) {
     const rows = [{ name: "그 1초 동안 데미지", value: fmtDmg(r.sec[Math.min(r.sec.length - 1, Math.floor(t))] || 0) }];
     for (const b of on) rows.push({ name: b.name, value: "남은 " + fmt(b.end - t, 1) + "초", color: "var(--s" + (names.indexOf(b.name) % 8 + 1) + ")" });
     if (!on.length) rows.push({ name: "켜져 있는 버프", value: "없음" });
+    for (const g of gaps) if (g.from <= t && t < g.to) rows.push({ name: g.name + " 쿨 완료, 아직 안 씀", value: fmt(t - g.from, 1) + "초째", color: "var(--s8)" });
     showTip(ev.clientX, ev.clientY, fmt(t, 1) + "초", rows);
   });
   hit.addEventListener("pointerleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
   if (!buffs.length) card.append(el("p", { class: "fnote", text: "이 실행에는 기록된 버프가 없습니다." }));
+  else {
+    card.append(el("p", { class: "fnote", text: "버프 줄의 가는 선은 재사용 대기시간이 도는 중, 빗금은 쿨이 다 찼는데 아직 다시 쓰지 않은 구간입니다(연한 빗금은 시뮬레이션 끝까지 다시 쓰지 않은 구간). 극딜 버프는 극딜을 시작할 때 한꺼번에 쓰므로 빗금이 길면 극딜 시작이 다른 조건에 막혀 기다린 것입니다." }));
+    const sum = names.map((nm) => [nm, gaps.filter((g) => g.name === nm && !g.last).reduce((a, g) => a + (g.to - g.from), 0)]).filter((x) => x[1] >= 1);
+    card.append(el("p", { class: "fnote", text: sum.length ? "쿨이 찼는데 다음 사용까지 기다린 시간(합계): " + sum.map(([nm, v]) => nm + " " + fmt(v, 1) + "초").join(", ") : "쿨이 찼는데 1초 넘게 기다린 버프는 없습니다." }));
+  }
 }
 
 /* 분석 카드 목록: 새 분석은 { title, sub, render } 하나를 여기에 추가하면 분석 탭에 카드가 늘어난다 */
