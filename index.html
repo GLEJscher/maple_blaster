@@ -376,7 +376,8 @@ const STAT_KOR = {
   level: "레벨", mainStat: "주스탯(STR)", subStat: "부스탯(DEX)", mainStatp: "주스탯 %", subStatp: "부스탯 %",
   fixedMainStat: "주스탯 % 미적용", fixedSubStat: "부스탯 % 미적용", attack: "공격력", attackp: "공격력 %",
   damage: "데미지 %", bossDamage: "보스 데미지 %", armorIgnore: "방어율 무시 %", finalDamage: "최종 데미지 %",
-  critDamage: "크리티컬 데미지 %", attribResist: "속성 내성 무시 %", buffDuration: "버프 지속시간 %", cooldown: "쿨타임 감소(초)"
+  critDamage: "크리티컬 데미지 %", attribResist: "속성 내성 무시 %", buffDuration: "버프 지속시간 %", cooldown: "쿨타임 감소(초)",
+  mainPer9: "9레벨 당 STR +", subPer9: "9레벨 당 DEX +"      // 추가 스펙에만 있는 칸 (계산할 때 스탯창 레벨로 STR/DEX에 더한다)
 };
 /* GitHub Pages로 올릴 때는 blankStats를 true로 바꾼다. 스탯창 칸(와헌 유니온 제외)이 모두 비어 있고, 다 채워야 계산한다.
    테스트용으로 주소 뒤에 ?blank가 붙어도 같은 화면이 나온다 */
@@ -1921,17 +1922,24 @@ function renderTable(card, r) {
 }
 
 /* ============================ 추가 스펙 (분석 탭) ============================ */
-const EXTRA_KEYS = ["mainStat", "mainStatp", "fixedMainStat", "subStat", "subStatp", "fixedSubStat", "attack", "attackp", "damage",
+const EXTRA_KEYS = ["mainStat", "mainStatp", "fixedMainStat", "mainPer9", "subStat", "subStatp", "fixedSubStat", "subPer9", "attack", "attackp", "damage",
                     "bossDamage", "armorIgnore", "finalDamage", "critDamage", "attribResist", "buffDuration", "cooldown"];
 S.extra = (() => { const v = store.get("blaster-dpm:extra"); return v && typeof v === "object" ? v : {}; })();
 const EXTRA_LIM = {             // 추가 스펙: 음수 허용. 정수/소수 구분은 입력 탭과 같고, 방무·속성 내성 무시는 100 이하
   mainStat: { int: true }, mainStatp: { int: true }, fixedMainStat: { int: true }, subStat: { int: true }, subStatp: { int: true },
-  fixedSubStat: { int: true }, attack: { int: true }, attackp: { int: true }, damage: { int: true }, bossDamage: { int: true },
+  fixedSubStat: { int: true }, mainPer9: { int: true }, subPer9: { int: true }, attack: { int: true }, attackp: { int: true }, damage: { int: true }, bossDamage: { int: true },
   cooldown: { int: true }, buffDuration: { int: true }, armorIgnore: { min: ARMOR_MIN, max: 100 }, attribResist: { max: 100 } };
 const cleanOf = (src) => { const o = {}; for (const k of EXTRA_KEYS) { const v = Number(src[k]); if (!isFinite(v)) continue; const L = EXTRA_LIM[k] || {}; let x = v; if (L.min != null) x = Math.max(L.min, x); if (L.max != null) x = Math.min(L.max, x); if (L.int) x = Math.round(x); if (x !== 0) o[k] = x; } return o; };
 S.extraApplied = (() => { const v = store.get("blaster-dpm:extra-applied"); return v && typeof v === "object" ? cleanOf(v) : {}; })();
 function extraClean() { return S.extraApplied; }          // 계산에는 "계산" 버튼으로 반영한 값만 쓴다
-function extraForPy(ex) { return ex && ex.armorIgnore < 0 ? { ...ex, armorIgnore: armorToAdd(ex.armorIgnore) } : ex; }   // 파이썬으로 보낼 때 음수 방무를 "빼기"와 같은 값으로 바꾼다 (파이썬 코드는 그대로)
+function extraForPy(ex) {          // 파이썬으로 보낼 때 추가 스펙을 파이썬이 아는 값으로 바꾼다 (파이썬 코드는 그대로)
+  if (!ex) return ex;
+  const o = { ...ex };
+  if (o.armorIgnore < 0) o.armorIgnore = armorToAdd(o.armorIgnore);                      // 음수 방무를 "빼기"와 같은 값으로
+  const per9 = Math.floor((Number(S.values.base_spec && S.values.base_spec.level) || 0) / 9);      // 9레벨 당 STR/DEX +n = 스탯창 레벨을 9로 나눈 몫 x n (장비의 9레벨 당 옵션과 같은 계산)
+  for (const [k, to] of [["mainPer9", "mainStat"], ["subPer9", "subStat"]]) if (k in o) { const add = per9 * o[k]; delete o[k]; if (add) o[to] = (o[to] || 0) + add; }
+  return o;
+}
 function buildExtra() {
   const root = $("#extra"); root.textContent = "";
   const ins = {};
