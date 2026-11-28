@@ -202,6 +202,7 @@ html.no-hl .field.changed .num,html.no-hl .field.changed .txt,html.no-hl .field.
 .ordlist{display:flex;flex-direction:column;gap:6px;max-width:420px}
 .ordrow{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--grid);border-radius:10px}
 .ordrow.dis{opacity:.5;pointer-events:none}
+.oadd{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;max-width:420px}.oadd-l{color:var(--ink2);font-size:calc(12.5px*var(--fs,1));margin-right:2px}
 .ordrow .no{width:20px;color:var(--muted);font-variant-numeric:tabular-nums}.ordrow .nm{flex:1;font-weight:600}.ordrow .nm small{font-weight:400;color:var(--ink2);margin-left:8px}
 .pdiff{flex-basis:100%;font-size:calc(12.5px*var(--fs,1));color:var(--ink2)}.pdiff[hidden]{display:none}.pdiff summary{cursor:pointer;font-weight:600;color:var(--ink)}
 .pdiff ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;max-height:260px;overflow:auto}.pdiff li{display:flex;flex-wrap:wrap;gap:4px 8px}.pdiff .dn{font-weight:600;color:var(--ink)}.pdiff .dv{font-variant-numeric:tabular-nums;word-break:break-all}.pdiff .da{color:var(--muted)}
@@ -355,6 +356,12 @@ const store = {
   });
 })();
 
+(function () {            // 입력하면 바로 계산: 마지막에 고른 상태를 기억한다
+  const cb = document.getElementById("auto"); if (!cb) return;
+  cb.checked = store.get("blaster-dpm:auto") !== false;
+  cb.addEventListener("change", () => store.set("blaster-dpm:auto", cb.checked));
+})();
+
 (function () {            // 변경값 하이라이트 켜기/끄기
   const cb = document.getElementById("hl"); if (!cb) return;
   cb.checked = store.get("blaster-dpm:highlight") !== false;
@@ -382,6 +389,7 @@ const ORDER_LABEL = { ORDER_ORIGIN_LAST: "후오리진", ORDER_ORIGIN_FIRST: "�
 const BUFF_FULL = { 벙버: "벙커 버스터", 맥마: "맥시마이즈 캐논", 앺숔: "애프터이미지 쇼크", 메여축: "메이플 여신의 축복", 리버티: "윌 오브 리버티", 엔버: "엔버 링크", 리레: "리스트레인트 링", 데티: "데티 2차 해방 버프(초월: 최초의 유산)" };
 const BUFF_LOCK = (b) => b === "데티" && !S.values.DESTINY_WEAPON_2;   // 데스티니 무기 2차 초월을 끄면 데티는 맨 아래에서 움직일 수 없다
 const ACTIONS = ["인팬트리", "버프", "버브", "발칸", "오리진", "엔버"];
+const ACTION_FULL = { 인팬트리: "인팬트리", 버프: "극딜 버프 묶음", 버브: "버닝 브레이커", 발칸: "발칸 펀치", 오리진: "오리진", 엔버: "엔버 링크" };
 
 /* ============================ 상태 ============================ */
 const S = { items: [], byName: {}, defaults: {}, values: {}, refs: {}, groups: [], py: null, result: null, prev: null,
@@ -1284,12 +1292,25 @@ function buildField(it) {
     };
     control = box; sync = draw;
   } else if (k === "list") {
-    const dl = el("datalist", { id: idb + "-dl" }, ACTIONS.map((a) => el("option", { value: a })));
-    const t = el("input", { class: "txt", id: idb, type: "text", list: idb + "-dl", placeholder: "쉼표로 구분: 인팬트리, 버프, 버브, 발칸" });
-    const chips = el("div", { class: "chips" });
-    const draw = () => { chips.textContent = ""; S.values[n].forEach((a, i) => chips.append(el("span", { class: "chip", text: (i + 1) + ". " + a }))); };
-    t.addEventListener("input", () => { const a = t.value.split(",").map((x) => x.trim()).filter(Boolean); setVal(n, a); draw(); });
-    control = el("div", {}, t, dl, chips); sync = () => { if (document.activeElement !== t) t.value = S.values[n].join(", "); draw(); };
+    // 행동 순서: 글자로 입력하지 않고 ▲▼로 순서를 바꾸고 ✕로 빼고, 빠진 행동은 아래 버튼으로 다시 넣는다 (오타나 빠뜨림 방지)
+    const box = el("div", { class: "ordlist" }), addBar = el("div", { class: "oadd" });
+    const draw = () => {
+      box.textContent = ""; addBar.textContent = "";
+      const cur = S.values[n];
+      const put = (a) => { setVal(n, a); draw(); };
+      cur.forEach((b, i) => {
+        const mv = (d) => { const a = cur.slice(); [a[i], a[i + d]] = [a[i + d], a[i]]; put(a); };
+        box.append(el("div", { class: "ordrow" },
+          el("span", { class: "no", text: String(i + 1) }), el("span", { class: "nm" }, b, el("small", { text: ACTION_FULL[b] || "알 수 없는 행동" })),
+          el("button", { class: "btn small", type: "button", "aria-label": b + " 위로", disabled: i === 0, onclick: () => mv(-1) }, "▲"),
+          el("button", { class: "btn small", type: "button", "aria-label": b + " 아래로", disabled: i === cur.length - 1, onclick: () => mv(1) }, "▼"),
+          el("button", { class: "btn small", type: "button", "aria-label": b + " 빼기", onclick: () => put(cur.filter((_, j) => j !== i)) }, "✕")));
+      });
+      if (!cur.length) box.append(el("div", { class: "fnote", text: "비어 있습니다. 아래 버튼으로 행동을 넣어 주세요." }));
+      const rest = ACTIONS.filter((a) => !cur.includes(a));
+      if (rest.length) addBar.append(el("span", { class: "oadd-l", text: "빠진 행동 넣기" }), ...rest.map((a) => el("button", { class: "btn small", type: "button", title: ACTION_FULL[a] || "", onclick: () => put(cur.concat(a)) }, "+ " + a)));
+    };
+    control = el("div", {}, box, addBar); sync = draw;
   } else if (k === "dict") {
     const body = el("tbody"); const ins = {};
     for (const key of Object.keys(it.value)) {

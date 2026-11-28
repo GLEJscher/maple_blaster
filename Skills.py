@@ -1486,10 +1486,12 @@ def make_cycle_rules(buff_combo, order_big=ORDER_BIG, order_mini=ORDER_MINI, ori
         return {n: offs.get(n, 0.0) for n in gate}          # 순서에 없는 항목은 시작과 동시에 쓰는 것으로 본다
 
     def gate_time(state, gate, order):
-        offs = start_offsets(with_wait(make_opening(order, buff_combo)), gate)
+        actions = with_wait(make_opening(order, buff_combo))
+        names = list(gate) + [a.name for a in actions if a.name == burning_breaker_action.name]      # 버브도 쓰는 시각에 쿨이 돌아 있어야 한다(인팬트리 -> 버프 -> 버브가 중간에 기다리지 않도록)
+        offs = start_offsets(actions, names)
         wait = BURST_START_DELAY if BURST_START_DELAY > 0 else 0.0
         first = min(offs, key=offs.get)
-        return max(state.next_ready.get(n, 0.0) - (offs[n] - wait if n == first else offs[n]) for n in gate)
+        return max(state.next_ready.get(n, 0.0) - (offs[n] - wait if n == first else offs[n]) for n in names)
 
     def big_order(state):
         o = origin_due(state)
