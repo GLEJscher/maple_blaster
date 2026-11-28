@@ -205,6 +205,11 @@ html.no-hl .field.changed .num,html.no-hl .field.changed .txt,html.no-hl .field.
 .ordrow .no{width:20px;color:var(--muted);font-variant-numeric:tabular-nums}.ordrow .nm{flex:1;font-weight:600}.ordrow .nm small{font-weight:400;color:var(--ink2);margin-left:8px}
 .pdiff{flex-basis:100%;font-size:calc(12.5px*var(--fs,1));color:var(--ink2)}.pdiff[hidden]{display:none}.pdiff summary{cursor:pointer;font-weight:600;color:var(--ink)}
 .pdiff ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;max-height:260px;overflow:auto}.pdiff li{display:flex;flex-wrap:wrap;gap:4px 8px}.pdiff .dn{font-weight:600;color:var(--ink)}.pdiff .dv{font-variant-numeric:tabular-nums;word-break:break-all}.pdiff .da{color:var(--muted)}
+.subtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.stab{border:1px solid var(--ring);background:var(--surface);color:var(--ink2);padding:6px 14px;border-radius:999px;cursor:pointer;font-weight:600;font-family:inherit;font-size:inherit}
+.stab[aria-selected=true]{background:var(--accent-wash);border-color:var(--accent);color:var(--ink)}
+.apane[hidden]{display:none}
+.tl svg{width:100%;height:auto;display:block}.tl .tlh{font:700 calc(11.5px*var(--fs,1)) var(--ui);fill:var(--ink)}.tl .tll{font:500 calc(11px*var(--fs,1)) var(--ui);fill:var(--ink2)}
 .pconf{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-wash)}
 .pconf[hidden]{display:none}.pconf .ct{flex:1 1 220px;font-size:calc(12.5px*var(--fs,1))}
 .simlist{margin:4px 0 0;padding-left:18px}
@@ -1545,12 +1550,77 @@ function renderAnalysis() {
     el("div", { class: "kpi" }, el("div", { class: "l", text: "DPS" }), el("div", { class: "v", text: fmtJo(r.per_second_total) })),
     el("div", { class: "kpi" }, el("div", { class: "l", text: "DPM" }), el("div", { class: "v", text: fmtJo(perMin, 1) })),
     el("div", { class: "kpi" }, el("div", { class: "l", text: "공격 횟수" }), el("div", { class: "v", text: fmt(r.skills.reduce((a, s) => a + s.count, 0), 0) + "회" })));
-  root.append(kpis);
-
+  const paneSum = el("div", { class: "apane" }), paneTl = el("div", { class: "apane" });
+  const tabBtns = [["sum", "스킬·데미지"], ["tl", "버프·스킬 타임라인"]].map(([k, t]) => el("button", { class: "stab", type: "button", role: "tab", onclick: () => showPane(k) }, t));
+  const showPane = (k) => {
+    S.aPane = k;
+    tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(["sum", "tl"][i] === k)));
+    paneSum.hidden = k !== "sum"; paneTl.hidden = k !== "tl";
+    if (k === "tl" && !paneTl.firstChild) {      // 숨겨진 상태에서는 너비를 잴 수 없어서 처음 보일 때 그린다
+      const c = el("section", { class: "card" }, el("div", { class: "cardhead" }, el("h2", { text: "버프·스킬 타임라인" })), el("p", { class: "sub2", text: "가로축은 시간입니다. 위에서부터 초당 데미지, 버프가 켜져 있던 구간(막대), 데미지가 발생한 공격 스킬(점)입니다. 그래프에 마우스를 올리면 그 순간 켜진 버프를 보여 줍니다. 파란 음영은 분석 구간입니다." }));
+      paneTl.append(c); renderTimeline(c, r);
+    }
+  };
+  root.append(el("div", { class: "subtabs", role: "tablist", "aria-label": "분석 화면" }, tabBtns), paneSum, paneTl);
+  paneSum.append(kpis);
   for (const card of ANALYSES) {
     const c = el("section", { class: "card" }, el("div", { class: "cardhead" }, el("h2", { text: card.title })), el("p", { class: "sub2", text: card.sub(r) }));
-    root.append(c); card.render(c, r);
+    paneSum.append(c); card.render(c, r);
   }
+  showPane(S.aPane || "sum");
+}
+
+/* 타임라인: 위에서부터 초당 데미지 / 버프 지속 구간(막대) / 공격 스킬 발동(점). 가로축(시간)을 같이 쓴다 */
+function renderTimeline(card, r) {
+  const buffs = r.buff_log || [], hits = r.hits || [];
+  const names = []; for (const b of buffs) if (!names.includes(b.name)) names.push(b.name);
+  const narrow = (card.clientWidth || 640) < 520;
+  const mL = narrow ? 92 : 140, mR = 14, DH = 96, BL = 17, HL = 14, GAP = 26, T = 8;
+  const H = T + 16 + DH + GAP + names.length * BL + GAP + hits.length * HL + 24;
+  const { box, svg, W } = chartBox(card, H);
+  const tmax = r.sim_time, X = (t) => mL + (t / tmax) * (W - mL - mR);
+  const yD0 = T + 16, yB0 = yD0 + DH + GAP, yH0 = yB0 + names.length * BL + GAP, yEnd = yH0 + hits.length * HL;
+  const lab = (x, y, t, cls, anchor) => { const e = sv("text", { x, y, class: cls, "text-anchor": anchor || "start" }, svg); e.textContent = t; return e; };
+  const cut = (t) => (narrow && t.length > 7 ? t.slice(0, 6) + "…" : t);
+  // 분석 구간 음영과 세로 눈금
+  sv("rect", { x: X(r.window[0]), y: yD0, width: Math.max(0, X(r.window[1]) - X(r.window[0])), height: yEnd - yD0, fill: "var(--s1)", opacity: .07 }, svg);
+  const ax = sv("g", { class: "axis" }, svg);
+  for (const v of niceTicks(tmax, narrow ? 4 : 8)) if (v <= tmax) { sv("line", { x1: X(v), x2: X(v), y1: yD0, y2: yEnd, class: "gridl" }, ax); const t = sv("text", { x: X(v), y: yEnd + 16, "text-anchor": "middle" }, ax); t.textContent = v + "초"; }
+  // 1) 초당 데미지
+  lab(4, T + 10, "초당 데미지", "tlh"); lab(mL - 8, yD0 + 12, fmtDmg(Math.max(...r.sec)), "tll", "end"); lab(mL - 8, yD0 + DH, "0", "tll", "end");
+  const smax = Math.max(1, ...r.sec), bw = Math.max(1, (W - mL - mR) / r.sec.length - 0.6);
+  r.sec.forEach((v, i) => { if (v > 0) { const h = v / smax * DH; sv("rect", { x: X(i), y: yD0 + DH - h, width: bw, height: h, fill: "var(--s1)", opacity: .85 }, svg); } });
+  sv("line", { x1: mL, x2: W - mR, y1: yD0 + DH, y2: yD0 + DH, class: "gridl" }, svg);
+  // 2) 버프 구간 (막대)
+  lab(4, yB0 - 10, "버프 지속 구간", "tlh");
+  names.forEach((nm, i) => {
+    const y = yB0 + i * BL, c = "var(--s" + (i % 8 + 1) + ")";
+    if (i % 2 === 0) sv("rect", { x: mL, y, width: W - mL - mR, height: BL, fill: "var(--ink)", opacity: .035 }, svg);
+    lab(mL - 8, y + BL / 2 + 4, cut(nm), "tll", "end");
+    for (const b of buffs) if (b.name === nm) { const x0 = X(Math.min(b.start, tmax)), x1 = X(Math.min(b.end, tmax)); sv("rect", { x: x0, y: y + 2.5, width: Math.max(1.5, x1 - x0), height: BL - 5, rx: 3, fill: c, opacity: .9 }, svg); }
+  });
+  // 3) 공격 스킬 (점): 데미지가 발생한 시각
+  lab(4, yH0 - 10, "공격 스킬 (데미지가 발생한 시각)", "tlh");
+  hits.forEach((h, i) => {
+    const y = yH0 + i * HL;
+    if (i % 2 === 0) sv("rect", { x: mL, y, width: W - mL - mR, height: HL, fill: "var(--ink)", opacity: .035 }, svg);
+    lab(mL - 8, y + HL / 2 + 4, cut(h.name), "tll", "end");
+    sv("path", { d: h.times.map((t) => "M" + X(t).toFixed(1) + "," + (y + HL / 2) + "h0.01").join(""), stroke: colorOf(h.name), "stroke-width": 3.4, "stroke-linecap": "round", fill: "none" }, svg);
+  });
+  // 마우스를 올리면 그 순간 켜진 버프를 보여 준다
+  const cross = sv("line", { y1: yD0, y2: yEnd, stroke: "var(--ink)", "stroke-width": 1, opacity: .55, visibility: "hidden" }, svg);
+  const hit = sv("rect", { x: mL, y: yD0, width: W - mL - mR, height: yEnd - yD0, fill: "transparent", style: "touch-action:pan-y;cursor:crosshair" }, svg);
+  const tOf = (ev) => { const bb = svg.getBoundingClientRect(), sc = W / bb.width; return Math.max(0, Math.min(tmax, ((ev.clientX - bb.left) * sc - mL) / (W - mL - mR) * tmax)); };
+  hit.addEventListener("pointermove", (ev) => {
+    const t = tOf(ev); cross.setAttribute("x1", X(t)); cross.setAttribute("x2", X(t)); cross.setAttribute("visibility", "visible");
+    const on = buffs.filter((b) => b.start <= t && t < b.end);
+    const rows = [{ name: "그 1초 동안 데미지", value: fmtDmg(r.sec[Math.min(r.sec.length - 1, Math.floor(t))] || 0) }];
+    for (const b of on) rows.push({ name: b.name, value: "남은 " + fmt(b.end - t, 1) + "초", color: "var(--s" + (names.indexOf(b.name) % 8 + 1) + ")" });
+    if (!on.length) rows.push({ name: "켜져 있는 버프", value: "없음" });
+    showTip(ev.clientX, ev.clientY, fmt(t, 1) + "초", rows);
+  });
+  hit.addEventListener("pointerleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
+  if (!buffs.length) card.append(el("p", { class: "fnote", text: "이 실행에는 기록된 버프가 없습니다." }));
 }
 
 /* 분석 카드 목록: 새 분석은 { title, sub, render } 하나를 여기에 추가하면 분석 탭에 카드가 늘어난다 */
@@ -1845,9 +1915,13 @@ function buildExtra() {
 
 /* ============================ 탭 · 시작 ============================ */
 function showView(v) {
+  S.scrollAt = S.scrollAt || {};
+  if (S.view && S.view !== v) S.scrollAt[S.view] = window.scrollY;      // 떠나는 화면의 스크롤 위치를 기억한다 (입력 탭과 분석 탭이 위치를 같이 쓰지 않는다)
+  S.view = v;
   for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.view === v));
   $("#view-input").hidden = v !== "input"; $("#view-analysis").hidden = v !== "analysis";
   if (v === "analysis" && S.result) renderAnalysis();      // 숨겨진 상태에서는 차트 너비를 잴 수 없어서 보일 때 다시 그린다
+  window.scrollTo(0, S.scrollAt[v] || 0);
 }
 const routeView = () => showView(location.hash === "#analysis" ? "analysis" : "input");
 for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => { location.hash = t.dataset.view; });

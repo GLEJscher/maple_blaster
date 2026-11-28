@@ -559,11 +559,20 @@ def analyze(ns, state):
             pass
 
     ascent_times = [round(float(t), 2) for t, n in getattr(state, "trace", []) if n == "어센트"]
+
+    # 타임라인용: 버프를 켠 구간(쿨타임이 있는 버프만, 도핑/상시 버프 제외)과 공격 스킬별 발동 시각(0.1초 단위로 합침)
+    buff_log = [{"name": nm, "start": round(float(a), 2), "end": round(float(b), 2), "ready": round(float(c), 2)}
+                for nm, a, b, c in getattr(state, "buff_log", []) if float(c) > float(a) and float(b) < 1e9]
+    hit_times = {}
+    for t, sname, d in log:
+        hit_times.setdefault(sname, set()).add(round(float(t), 1))
+    hits = [{"name": sname, "total": by[sname][1], "times": sorted(ts)} for sname, ts in hit_times.items()]
+    hits.sort(key=lambda r: -r["total"])
     return {
         "ascent_times": ascent_times, "ascent_uses": int(ns["ASCENT_USES"]),
         "total": total, "sim_time": sim_time, "window": [t0, tn],
         "per_second_total": total / sim_time if sim_time else 0,
-        "skills": skills, "sec": sec, "cum": cum, "window_by_skill": win, "rotation": rotation,
+        "skills": skills, "sec": sec, "cum": cum, "window_by_skill": win, "rotation": rotation, "buff_log": buff_log, "hits": hits,
     }
 
 
