@@ -2,7 +2,7 @@
 <title>블래스터 DPM 시뮬레이터</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
-/* 레이아웃: 위쪽 고정 바(이름 · 입력/분석 탭 · 계산) 아래에 한 화면씩 보여 주는 두 개의 탭 화면.
+/* 레이아웃: 위쪽 고정 바(이름 · 입력/분석 탭 · DPM 계산) 아래에 한 화면씩 보여 주는 두 개의 탭 화면.
    입력 탭은 접히는 구역 카드, 분석 탭은 요약 줄 + 차트/표 카드 */
 :root{
   --plane:#f3f3f1; --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
@@ -268,7 +268,7 @@ th.sort:hover{color:var(--ink)}
 .tr{display:grid;grid-template-columns:minmax(calc(96px*var(--fs,1)),calc(150px*var(--fs,1))) 1fr;gap:10px;align-items:center}
 .tr .tn{font-weight:600;font-size:calc(13px*var(--fs,1))}.tr .tn small{display:block;font:400 calc(11.5px*var(--fs,1)) var(--mono);color:var(--muted)}
 .tr .bar{position:relative;height:calc(26px*var(--fs,1));background:linear-gradient(var(--grid),var(--grid)) center/1px 100% no-repeat}
-.tr .bar i{position:absolute;top:3px;bottom:3px;border-radius:4px;min-width:2px}.tr .bar i.u{left:50%;background:var(--s1)}.tr .bar i.d{right:50%;background:var(--s2)}
+.tr .bar i{position:absolute;top:3px;bottom:3px;border-radius:4px;min-width:2px}.tr .bar i.u{left:50%;background:var(--good)}.tr .bar i.d{right:50%;background:var(--bad)}
 .tr .bar span{position:absolute;top:0;bottom:0;display:flex;align-items:center;font:600 calc(11.5px*var(--fs,1)) var(--mono);color:var(--ink);white-space:nowrap}
 .tr .bar .noise{position:absolute;top:0;bottom:0;background:var(--ink);opacity:.06;left:calc(50% - var(--n));width:calc(var(--n)*2)}
 .slegend{display:flex;gap:14px;flex-wrap:wrap;font-size:calc(12.5px*var(--fs,1));color:var(--ink2)}.slegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
@@ -297,7 +297,7 @@ th.sort:hover{color:var(--ink)}
     <label class="themesel" for="theme">화면 색 <select id="theme" class="sel" aria-label="화면 색"><option value="auto">자동</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label>
     <label class="autorun" for="auto"><input type="checkbox" id="auto" checked> 입력하면 바로 계산</label>
     <label class="autorun" for="hl"><input type="checkbox" id="hl" checked> 변경값 하이라이트</label>
-    <button class="btn primary" id="run" disabled>계산</button>
+    <button class="btn primary" id="run" disabled>DPM 계산</button>
     <div class="status" role="status" aria-live="polite"><span class="dot busy" id="dot"></span><span id="stxt">파이썬 준비 중</span></div>
   </header>
 
@@ -513,7 +513,7 @@ function setVal(name, v) {
   S.dirty = true;
   if (name !== "SIM_TIME" && name !== "t_0" && name !== "t_n" && S.refreshRec) S.refreshRec();
   if ($("#auto").checked) { clearTimeout(S.timer); S.timer = setTimeout(runSim, 350); }
-  else setStatus("busy", "입력이 바뀌었습니다. 계산을 눌러 주세요");
+  else setStatus("busy", "입력이 바뀌었습니다. DPM 계산을 눌러 주세요");
 }
 function syncAscentVis() {          // 어센트를 쓰지 않으면(0회) 어센트 제외 스탯 칸은 숨긴다
   for (const h of S.gearHead || []) h.classList.toggle("off", !S.values.ASCENT_USES);
@@ -875,7 +875,7 @@ function buildSimHelper() {
   refresh();
   return box;
 }
-function scheduleRun() { if (S.refreshRec) S.refreshRec(); if ($("#auto").checked) { clearTimeout(S.timer); S.timer = setTimeout(runSim, 150); } else setStatus("busy", "입력이 바뀌었습니다. 계산을 눌러 주세요"); }
+function scheduleRun() { if (S.refreshRec) S.refreshRec(); if ($("#auto").checked) { clearTimeout(S.timer); S.timer = setTimeout(runSim, 150); } else setStatus("busy", "입력이 바뀌었습니다. DPM 계산을 눌러 주세요"); }
 function updateGroupCounts() {
   updatePresetUI();
   for (const g of S.groupEls || []) {
@@ -1609,7 +1609,7 @@ function renderAnalysis() {
     el("div", { class: "kpi" }, el("div", { class: "l", text: "공격 횟수" }), el("div", { class: "v", text: fmt(r.skills.reduce((a, s) => a + s.count, 0), 0) + "회" })));
   const paneSum = el("div", { class: "apane" }), paneTl = el("div", { class: "apane" }), paneSens = el("div", { class: "apane" });
   const PANES = ["sum", "tl", "sens"];
-  const tabBtns = [["sum", "스킬·데미지"], ["tl", "버프·스킬 타임라인"], ["sens", "스탯 민감도"]].map(([k, t]) => el("button", { class: "stab", type: "button", role: "tab", onclick: () => showPane(k) }, t));
+  const tabBtns = [["sum", "스킬·데미지"], ["tl", "버프·스킬 타임라인"], ["sens", "스탯 효율"]].map(([k, t]) => el("button", { class: "stab", type: "button", role: "tab", onclick: () => showPane(k) }, t));
   const showPane = (k) => {
     S.aPane = k;
     tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(PANES[i] === k)));
@@ -1629,16 +1629,16 @@ function renderAnalysis() {
   showPane(S.aPane || "sum");
 }
 
-/* ============================ 스탯 민감도 (분석 탭) ============================ */
+/* ============================ 스탯 효율 (분석 탭, 내부 이름은 sens) ============================ */
 /* 스탯을 하나씩 한 단계 올리거나 내려서 총 데미지가 몇 % 변하는지 본다 (추가 스펙과 같은 방식으로 더해서 파이썬을 여러 번 돌린다).
    쿨감(초)과 딜레이는 극딜 시작 시각이 계단식으로 달라져서 값을 여러 개 훑는 선그래프로 본다 */
 const SENS_STATS = [          // [키, 이름, 기본 단위, %로 입력하는가]  (% 칸만 %, 나머지는 수치)
-  ["finalDamage", "최종 데미지", 5, true], ["attack", "공격력", 30, false], ["attackp", "공격력 %", 5, true], ["critDamage", "크리티컬 데미지", 5, true],
-  ["bossDamage", "보스 데미지", 10, true], ["damage", "데미지", 10, true], ["armorIgnore", "방어율 무시", 5, true],
-  ["buffDuration", "버프 지속시간", 10, true], ["mainStat", "주스탯(STR)", 100, false], ["mainStatp", "주스탯 %", 10, true], ["fixedMainStat", "주스탯 % 미적용", 500, false],
-  ["subStat", "부스탯(DEX)", 100, false], ["subStatp", "부스탯 %", 10, true], ["fixedSubStat", "부스탯 % 미적용", 100, false]];
+  ["finalDamage", "최종 데미지", 5, true], ["attack", "공격력", 30, false], ["attackp", "공격력 %", 12, true], ["critDamage", "크리티컬 데미지", 8, true],
+  ["bossDamage", "보스 데미지", 40, true], ["damage", "데미지", 12, true], ["armorIgnore", "방어율 무시", 40, true],
+  ["buffDuration", "버프 지속시간", 10, true], ["mainStat", "주스탯(STR)", 30, false], ["mainStatp", "주스탯 %", 12, true], ["fixedMainStat", "주스탯 % 미적용", 500, false],
+  ["subStat", "부스탯(DEX)", 30, false], ["subStatp", "부스탯 %", 12, true], ["fixedSubStat", "부스탯 % 미적용", 500, false]];
 const SENS_NOISE = 0.2;       // 사이클 타이밍 때문에 생기는 정도의 잡음(%): 이보다 작은 차이는 의미를 두지 않는다
-S.sensUnits = (() => { const v = store.get("blaster-dpm:sens-units"); return v && typeof v === "object" ? v : {}; })();
+S.sensUnits = (() => { const v = store.get("blaster-dpm:sens-units-v2"); return v && typeof v === "object" ? v : {}; })();
 const sensUnit = (k) => { const u = Number(S.sensUnits[k]); return u > 0 ? u : SENS_STATS.find((x) => x[0] === k)[2]; };
 const sleep0 = () => new Promise((r) => setTimeout(r, 0));
 function sensInputKey() { return canon({ o: overrides(), ex: extraClean() }); }
@@ -1694,25 +1694,25 @@ function renderSensitivity(pane) {
   const r = S.result, st = () => S.sens || {};
   const pct = new Set(SENS_STATS.filter((x) => x[3]).map((x) => x[0]));
   const fp = (x) => (x >= 0 ? "+" : "") + x.toFixed(2) + "%";
-  let mode = "step", ymode = "norm";
-  const card = el("section", { class: "card sens" }, el("div", { class: "cardhead" }, el("h2", { text: "스탯 민감도" })));
-  card.append(el("p", { class: "sub2", text: "스탯을 하나씩 한 단계 올리거나 내렸을 때 총 데미지가 몇 % 변하는지 보여 줍니다. 그래프의 순서는 아래 단위 칸의 순서와 같습니다. 단위 칸은 게임에서 한 번에 올릴 수 있는 정도로 바꿀 수 있습니다. 입력 탭의 값(추가 스펙 포함)을 기준으로 합니다." }));
+  let mode = "step", ymode = "norm", sortBy = "input";
+  const card = el("section", { class: "card sens" }, el("div", { class: "cardhead" }, el("h2", { text: "스탯 효율" })));
+  card.append(el("p", { class: "sub2", text: "스탯을 하나씩 한 단계 올리거나 내렸을 때 총 데미지가 몇 % 변하는지 보여 줍니다. 그래프의 순서는 기본으로 아래 단위 칸의 순서와 같고, 정렬을 바꿀 수 있습니다. 단위 칸은 게임에서 한 번에 올릴 수 있는 정도로 바꿀 수 있습니다. 입력 탭의 값(추가 스펙 포함)을 기준으로 합니다." }));
   card.append(el("div", { class: "srow" }, el("span", { class: "chip", text: "계산 기준: 시뮬레이션 시간 " + fmt(r.sim_time, 0) + "초 (입력 탭의 값)" }),
     el("span", { class: "fnote", text: "분석 구간(t_0~t_n)은 쓰지 않고, 시뮬레이션 시간 전체의 총 데미지를 비교합니다." })));
   const unitsBox = el("div", { class: "units" });
   for (const [k, name] of SENS_STATS) {
     const inp = el("input", { class: "num", type: "number", min: "0", step: pct.has(k) ? "any" : "1", inputmode: "decimal", "aria-label": name + " 단위", value: sensUnit(k) });
-    inp.addEventListener("input", () => { const v = Number(inp.value); if (v > 0) { S.sensUnits[k] = v; store.set("blaster-dpm:sens-units", S.sensUnits); refresh(); } });
+    inp.addEventListener("input", () => { const v = Number(inp.value); if (v > 0) { S.sensUnits[k] = v; store.set("blaster-dpm:sens-units-v2", S.sensUnits); refresh(); } });
     unitsBox.append(el("label", {}, name, el("div", { class: "inw" + (pct.has(k) ? " p" : "") }, inp, pct.has(k) ? el("span", { class: "suf", text: "%" }) : null)));
   }
   card.append(unitsBox);
-  const runB = el("button", { class: "btn primary", type: "button" }, "민감도 계산"), cancelB = el("button", { class: "btn", type: "button", hidden: true }, "취소");
+  const runB = el("button", { class: "btn primary", type: "button" }, "스탯 효율 계산"), cancelB = el("button", { class: "btn", type: "button", disabled: true }, "취소");      // 늘 보이게 둔다(나타났다 사라지면 게이지 길이가 달라진다)
   const bar = el("i"), prog = el("div", { class: "prog", "aria-hidden": "true" }, bar), msg = el("span", { class: "fnote", role: "status", "aria-live": "polite" });
-  card.append(el("div", { class: "srow" }, runB, cancelB, prog, msg));
+  card.append(el("div", { class: "srow" }, runB, cancelB, prog), msg);
   const out = el("div"); card.append(out); pane.append(card);
 
-  const ui = { progress: (d, N) => { bar.style.width = (d / N * 100) + "%"; msg.textContent = "계산 중 " + d + " / " + N; }, done: () => { runB.disabled = false; cancelB.hidden = true; if (S.sens && S.sens.error) msg.textContent = "계산하지 못했습니다: " + S.sens.error; else if (S.sens && S.sens.cancel) msg.textContent = "취소했습니다"; refresh(); } };
-  runB.addEventListener("click", () => { runB.disabled = true; cancelB.hidden = false; bar.style.width = "0"; msg.textContent = "준비 중"; S.sens = null; refresh(); runSensitivity(ui); });
+  const ui = { progress: (d, N) => { bar.style.width = (d / N * 100) + "%"; msg.textContent = "계산 중 " + d + " / " + N; }, done: () => { runB.disabled = false; cancelB.disabled = true; if (S.sens && S.sens.error) msg.textContent = "계산하지 못했습니다: " + S.sens.error; else if (S.sens && S.sens.cancel) msg.textContent = "취소했습니다"; refresh(); } };
+  runB.addEventListener("click", () => { runB.disabled = true; cancelB.disabled = false; bar.style.width = "0"; msg.textContent = "준비 중"; S.sens = null; refresh(); runSensitivity(ui); });
   cancelB.addEventListener("click", () => { if (S.sens) S.sens.cancel = true; });
 
   function refresh() {
@@ -1731,11 +1731,15 @@ function renderSensitivity(pane) {
       el("span", { class: "seg", role: "group", "aria-label": "비교 기준" },
         el("button", { type: "button", "aria-pressed": String(mode === "step"), onclick: () => { mode = "step"; refresh(); } }, "한 번 올리는 단위"),
         el("button", { type: "button", "aria-pressed": String(mode === "one"), onclick: () => { mode = "one"; refresh(); } }, "모두 +1 단위로 통일"))));
-    c.append(el("div", { class: "slegend" }, el("span", {}, el("i", { style: "background:var(--s1)" }), "올렸을 때"), el("span", {}, el("i", { style: "background:var(--s2)" }), "내렸을 때"), el("span", {}, el("i", { style: "background:var(--ink);opacity:.15" }), "잡음 범위(±" + SENS_NOISE + "%)")));
+    c.append(el("div", { class: "srow" }, el("span", { class: "fnote", text: "정렬" }), el("span", { class: "seg", role: "group", "aria-label": "정렬" },
+      ...[["input", "단위 칸 순서"], ["big", "효과 큰 순서"], ["small", "효과 작은 순서"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(sortBy === k), onclick: () => { sortBy = k; refresh(); } }, t)))));
+    c.append(el("div", { class: "slegend" }, el("span", {}, el("i", { style: "background:var(--good)" }), "올렸을 때"), el("span", {}, el("i", { style: "background:var(--bad)" }), "내렸을 때"), el("span", {}, el("i", { style: "background:var(--ink);opacity:.15" }), "잡음 범위(±" + SENS_NOISE + "%)")));
     const kor = Object.fromEntries(SENS_STATS.map((x) => [x[0], x[1]]));
     const sc = (d) => (mode === "one" ? 1 / d.unit : 1);
     const data = res.tornado.map((d) => ({ ...d, up2: d.up * sc(d), dn2: d.down * sc(d), u: mode === "one" ? 1 : d.unit }));
     const max = Math.max(...data.map((d) => Math.max(Math.abs(d.up2), Math.abs(d.dn2))), 0.4) * 1.18;
+    const mag = (d) => Math.max(Math.abs(d.up2), Math.abs(d.dn2));
+    if (sortBy === "big") data.sort((a, b) => mag(b) - mag(a)); else if (sortBy === "small") data.sort((a, b) => mag(a) - mag(b));
     const list = el("div", { class: "tor" });
     for (const d of data) {
       const w = (v) => Math.abs(v) / max * 50, bar = el("div", { class: "bar", style: "--n:" + (SENS_NOISE / max * 50) + "%" });
@@ -1788,8 +1792,8 @@ function senseLine(parent, L, fmtX, ymode) {
   const every = Math.ceil(rows.length / Math.max(2, Math.floor((W - m.l - m.r) / (54 * fs))));
   rows.forEach((q, i) => { if (i % every === 0 || i === rows.length - 1) { const t = sv("text", { x: X(q.x), y: H - 10 * fs, "text-anchor": "middle" }, ax); t.textContent = fmtX(q.x); } });
   sv("line", { x1: X(L.cur), x2: X(L.cur), y1: m.t, y2: H - m.b, stroke: "var(--s4)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
-  sv("polyline", { points: rows.map((q) => X(q.x) + "," + Y(q[ymode])).join(" "), fill: "none", stroke: "var(--s1)", "stroke-width": 2.2, "stroke-linejoin": "round" }, svg);
-  for (const q of rows) { const c = sv("circle", { cx: X(q.x), cy: Y(q[ymode]), r: 4, fill: "var(--s1)", stroke: "var(--surface)", "stroke-width": 2 }, svg); const t = sv("title", {}, c); t.textContent = fmtX(q.x) + " → " + (q[ymode] >= 0 ? "+" : "") + q[ymode].toFixed(2) + "%"; }
+  sv("polyline", { points: rows.map((q) => X(q.x) + "," + Y(q[ymode])).join(" "), fill: "none", stroke: "var(--ink2)", "stroke-width": 1.8, "stroke-linejoin": "round" }, svg);
+  for (const q of rows) { const v = q[ymode], col = v >= SENS_NOISE ? "var(--good)" : v <= -SENS_NOISE ? "var(--bad)" : "var(--muted)"; const c = sv("circle", { cx: X(q.x), cy: Y(q[ymode]), r: 4.5, fill: col, stroke: "var(--surface)", "stroke-width": 2 }, svg); const t = sv("title", {}, c); t.textContent = fmtX(q.x) + " → " + (q[ymode] >= 0 ? "+" : "") + q[ymode].toFixed(2) + "%"; }
 }
 
 /* 타임라인: 위에서부터 초당 데미지 / 버프 지속 구간(막대) / 공격 스킬 발동(점). 가로축(시간)을 같이 쓴다 */

@@ -648,7 +648,7 @@ def run_total(overrides_json="{}", extra_json="{}"):
 
 
 def sens_point(overrides_json="{}", extra_json="{}", n_big=0, horizon=0):
-    """스탯 민감도용: 한 번 실행해서 (1) 시뮬레이션 시간 안의 총 데미지, (2) 극딜 시작 시각 목록,
+    """스탯 효율용: 한 번 실행해서 (1) 시뮬레이션 시간 안의 총 데미지, (2) 극딜 시작 시각 목록,
     (3) n_big번째 극딜이 시작되기 직전까지의 초당 데미지를 돌려준다. 극딜 시작 시각이 달라지는 입력(쿨감, 딜레이)을
     같은 길이로 비교하기 위해 (2), (3)을 쓴다. 시뮬레이션은 시간을 더 길게(horizon) 돌린 뒤 시뮬레이션 시간에서 자른다."""
     overrides = dict(json.loads(overrides_json or "{}"))
