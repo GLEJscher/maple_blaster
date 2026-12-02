@@ -414,6 +414,7 @@ class SimState:
     overheat_ready:bool = False   # 릴파벙 직후 수동 오버히트 1회 사용 가능 여부
     log:list = field(default_factory=list)  # (t, 스킬명, 데미지)
     trace:list = field(default_factory=list)    # i.e. (t, Combo) 로테이션 확인용
+    dmg_cache:dict = field(default_factory=dict)      # calc_damage가 기억해 둔 값 (DAMAGE_CACHE) - 계산에는 영향이 없다
     buff_log:list = field(default_factory=list)      # 버프를 켠 기록: (버프명, 켠 시각, 끝나는 시각, 다시 쓸 수 있는 시각) - 타임라인 그림용, 계산에는 쓰지 않는다
     skill_uses:dict = field(default_factory=dict)   # 스킬명 -> [남은 사용 횟수, 만료 시각] (해머 24회 등)
     accels:list = field(default_factory=list)        # 켜져 있는 스킬 가속: (만료 시각, CooldownAccel)
@@ -1067,12 +1068,22 @@ def make_phleg_combo():
 phleg_action = make_phleg_combo()
 
 # 데미지 계산 함수
+# 같은 스펙/스킬/켜진 버프 조합이면 결과가 항상 같으므로 한 번 계산한 값을 기억해 두고 다시 쓴다(계산 결과는 그대로, 속도만 빨라진다).
+# 문제가 생기면 DAMAGE_CACHE = False로 바꾸면 예전처럼 매번 처음부터 계산한다
+DAMAGE_CACHE = True
 def calc_damage(spec, skill, t=0.0, state=None):
     if "ascent" in skill.tags:                        # 어센트: 버프(액티브 스킬 사용 효과)를 받지 않고, 모자/반지/링크를 뺀 스펙으로 계산
         base = state.ascent_spec if state is not None and state.ascent_spec is not None else spec
         s = base + skill.bonus
         s.proficiency = (1 + ASCENT_PROFICIENCY) / 2      # 쓸컴뱃을 빼면 숙련도 90%
         return s.get_DPL() * skill.damage_pct * 0.01 * skill.hit_count
+    key = None
+    if DAMAGE_CACHE and state is not None:
+        on = tuple(buff for buff, expire in state.active_buffs.values() if expire > t)      # 발동 시각 기준으로 켜져 있는 버프
+        key = (id(spec), id(skill), tuple(id(b) for b in on))
+        hit = state.dmg_cache.get(key)
+        if hit is not None:
+            return hit[0]
     s = spec + skill.bonus
     pct = skill.damage_pct
     if state is not None:
@@ -1083,7 +1094,10 @@ def calc_damage(spec, skill, t=0.0, state=None):
                     if tag in buff.tag_effects:
                         s = s + buff.tag_effects[tag]
                     pct += buff.pct_effects.get(tag, 0)
-    return s.get_DPL() * pct *0.01 * skill.hit_count
+    val = s.get_DPL() * pct *0.01 * skill.hit_count
+    if key is not None:
+        state.dmg_cache[key] = (val, spec, skill, on)        # 객체를 같이 들고 있어서 id가 다른 객체와 겹치지 않는다
+    return val
 
 # 버프 등록: 시각 t에 켜진다(시간 진행은 execute가 담당)
 def cast(buff, state, t):
