@@ -2,7 +2,7 @@
 <title>블래스터 DPM 시뮬레이터</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
-/* 레이아웃: 위쪽 고정 바(이름 · 입력/분석 탭 · 실행) 아래에 한 화면씩 보여 주는 두 개의 탭 화면.
+/* 레이아웃: 위쪽 고정 바(이름 · 입력/분석 탭 · 계산) 아래에 한 화면씩 보여 주는 두 개의 탭 화면.
    입력 탭은 접히는 구역 카드, 분석 탭은 요약 줄 + 차트/표 카드 */
 :root{
   --plane:#f3f3f1; --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
@@ -297,7 +297,7 @@ th.sort:hover{color:var(--ink)}
     <label class="themesel" for="theme">화면 색 <select id="theme" class="sel" aria-label="화면 색"><option value="auto">자동</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label>
     <label class="autorun" for="auto"><input type="checkbox" id="auto" checked> 입력하면 바로 계산</label>
     <label class="autorun" for="hl"><input type="checkbox" id="hl" checked> 변경값 하이라이트</label>
-    <button class="btn primary" id="run" disabled>실행</button>
+    <button class="btn primary" id="run" disabled>계산</button>
     <div class="status" role="status" aria-live="polite"><span class="dot busy" id="dot"></span><span id="stxt">파이썬 준비 중</span></div>
   </header>
 
@@ -513,7 +513,7 @@ function setVal(name, v) {
   S.dirty = true;
   if (name !== "SIM_TIME" && name !== "t_0" && name !== "t_n" && S.refreshRec) S.refreshRec();
   if ($("#auto").checked) { clearTimeout(S.timer); S.timer = setTimeout(runSim, 350); }
-  else setStatus("busy", "입력이 바뀌었습니다. 실행을 눌러 주세요");
+  else setStatus("busy", "입력이 바뀌었습니다. 계산을 눌러 주세요");
 }
 function syncAscentVis() {          // 어센트를 쓰지 않으면(0회) 어센트 제외 스탯 칸은 숨긴다
   for (const h of S.gearHead || []) h.classList.toggle("off", !S.values.ASCENT_USES);
@@ -875,7 +875,7 @@ function buildSimHelper() {
   refresh();
   return box;
 }
-function scheduleRun() { if (S.refreshRec) S.refreshRec(); if ($("#auto").checked) { clearTimeout(S.timer); S.timer = setTimeout(runSim, 150); } else setStatus("busy", "입력이 바뀌었습니다. 실행을 눌러 주세요"); }
+function scheduleRun() { if (S.refreshRec) S.refreshRec(); if ($("#auto").checked) { clearTimeout(S.timer); S.timer = setTimeout(runSim, 150); } else setStatus("busy", "입력이 바뀌었습니다. 계산을 눌러 주세요"); }
 function updateGroupCounts() {
   updatePresetUI();
   for (const g of S.groupEls || []) {
@@ -1634,8 +1634,8 @@ function renderAnalysis() {
    쿨감(초)과 딜레이는 극딜 시작 시각이 계단식으로 달라져서 값을 여러 개 훑는 선그래프로 본다 */
 const SENS_STATS = [          // [키, 이름, 기본 단위, %로 입력하는가]  (% 칸만 %, 나머지는 수치)
   ["finalDamage", "최종 데미지", 5, true], ["attack", "공격력", 30, false], ["attackp", "공격력 %", 5, true], ["critDamage", "크리티컬 데미지", 5, true],
-  ["bossDamage", "보스 데미지", 10, true], ["damage", "데미지", 10, true], ["mainStatp", "주스탯 %", 10, true], ["armorIgnore", "방어율 무시", 5, true],
-  ["buffDuration", "버프 지속시간", 10, true], ["mainStat", "주스탯(STR)", 100, false], ["fixedMainStat", "주스탯 % 미적용", 500, false],
+  ["bossDamage", "보스 데미지", 10, true], ["damage", "데미지", 10, true], ["armorIgnore", "방어율 무시", 5, true],
+  ["buffDuration", "버프 지속시간", 10, true], ["mainStat", "주스탯(STR)", 100, false], ["mainStatp", "주스탯 %", 10, true], ["fixedMainStat", "주스탯 % 미적용", 500, false],
   ["subStat", "부스탯(DEX)", 100, false], ["subStatp", "부스탯 %", 10, true], ["fixedSubStat", "부스탯 % 미적용", 100, false]];
 const SENS_NOISE = 0.2;       // 사이클 타이밍 때문에 생기는 정도의 잡음(%): 이보다 작은 차이는 의미를 두지 않는다
 S.sensUnits = (() => { const v = store.get("blaster-dpm:sens-units"); return v && typeof v === "object" ? v : {}; })();
@@ -1696,7 +1696,7 @@ function renderSensitivity(pane) {
   const fp = (x) => (x >= 0 ? "+" : "") + x.toFixed(2) + "%";
   let mode = "step", ymode = "norm";
   const card = el("section", { class: "card sens" }, el("div", { class: "cardhead" }, el("h2", { text: "스탯 민감도" })));
-  card.append(el("p", { class: "sub2", text: "스탯을 하나씩 한 단계 올리거나 내렸을 때 총 데미지가 몇 % 변하는지 큰 순서로 보여 줍니다. 아래 단위 칸은 게임에서 한 번에 올릴 수 있는 정도로 바꿀 수 있습니다. 입력 탭의 값(추가 스펙 포함)을 기준으로 합니다." }));
+  card.append(el("p", { class: "sub2", text: "스탯을 하나씩 한 단계 올리거나 내렸을 때 총 데미지가 몇 % 변하는지 보여 줍니다. 그래프의 순서는 아래 단위 칸의 순서와 같습니다. 단위 칸은 게임에서 한 번에 올릴 수 있는 정도로 바꿀 수 있습니다. 입력 탭의 값(추가 스펙 포함)을 기준으로 합니다." }));
   card.append(el("div", { class: "srow" }, el("span", { class: "chip", text: "계산 기준: 시뮬레이션 시간 " + fmt(r.sim_time, 0) + "초 (입력 탭의 값)" }),
     el("span", { class: "fnote", text: "분석 구간(t_0~t_n)은 쓰지 않고, 시뮬레이션 시간 전체의 총 데미지를 비교합니다." })));
   const unitsBox = el("div", { class: "units" });
@@ -1735,7 +1735,6 @@ function renderSensitivity(pane) {
     const kor = Object.fromEntries(SENS_STATS.map((x) => [x[0], x[1]]));
     const sc = (d) => (mode === "one" ? 1 / d.unit : 1);
     const data = res.tornado.map((d) => ({ ...d, up2: d.up * sc(d), dn2: d.down * sc(d), u: mode === "one" ? 1 : d.unit }));
-    data.sort((a, b) => Math.max(Math.abs(b.up2), Math.abs(b.dn2)) - Math.max(Math.abs(a.up2), Math.abs(a.dn2)));
     const max = Math.max(...data.map((d) => Math.max(Math.abs(d.up2), Math.abs(d.dn2))), 0.4) * 1.18;
     const list = el("div", { class: "tor" });
     for (const d of data) {
