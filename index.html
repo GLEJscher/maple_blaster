@@ -268,7 +268,7 @@ th.sort:hover{color:var(--ink)}
 .tr{display:grid;grid-template-columns:minmax(calc(96px*var(--fs,1)),calc(150px*var(--fs,1))) 1fr;gap:10px;align-items:center}
 .tr .tn{font-weight:600;font-size:calc(13px*var(--fs,1))}.tr .tn small{display:block;font:400 calc(11.5px*var(--fs,1)) var(--mono);color:var(--muted)}
 .tr .bar{position:relative;height:calc(26px*var(--fs,1));background:linear-gradient(var(--grid),var(--grid)) center/1px 100% no-repeat}
-.tr .bar i{position:absolute;top:3px;bottom:3px;border-radius:4px;min-width:2px}.tr .bar i.u{left:50%;background:var(--good)}.tr .bar i.d{right:50%;background:var(--bad)}
+.tr .bar i{position:absolute;top:3px;bottom:3px;border-radius:4px;min-width:2px}.tr .bar i.u{left:50%;background:var(--s1)}.tr .bar i.d{right:50%;background:var(--s2)}
 .tr .bar span{position:absolute;top:0;bottom:0;display:flex;align-items:center;font:600 calc(11.5px*var(--fs,1)) var(--mono);color:var(--ink);white-space:nowrap}
 .tr .bar .noise{position:absolute;top:0;bottom:0;background:var(--ink);opacity:.06;left:calc(50% - var(--n));width:calc(var(--n)*2)}
 .slegend{display:flex;gap:14px;flex-wrap:wrap;font-size:calc(12.5px*var(--fs,1));color:var(--ink2)}.slegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
@@ -1733,7 +1733,7 @@ function renderSensitivity(pane) {
         el("button", { type: "button", "aria-pressed": String(mode === "one"), onclick: () => { mode = "one"; refresh(); } }, "모두 +1 단위로 통일"))));
     c.append(el("div", { class: "srow" }, el("span", { class: "fnote", text: "정렬" }), el("span", { class: "seg", role: "group", "aria-label": "정렬" },
       ...[["input", "단위 칸 순서"], ["big", "효과 큰 순서"], ["small", "효과 작은 순서"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(sortBy === k), onclick: () => { sortBy = k; refresh(); } }, t)))));
-    c.append(el("div", { class: "slegend" }, el("span", {}, el("i", { style: "background:var(--good)" }), "올렸을 때"), el("span", {}, el("i", { style: "background:var(--bad)" }), "내렸을 때"), el("span", {}, el("i", { style: "background:var(--ink);opacity:.15" }), "잡음 범위(±" + SENS_NOISE + "%)")));
+    c.append(el("div", { class: "slegend" }, el("span", {}, el("i", { style: "background:var(--s1)" }), "올렸을 때"), el("span", {}, el("i", { style: "background:var(--s2)" }), "내렸을 때"), el("span", {}, el("i", { style: "background:var(--ink);opacity:.15" }), "잡음 범위(±" + SENS_NOISE + "%)")));
     const kor = Object.fromEntries(SENS_STATS.map((x) => [x[0], x[1]]));
     const sc = (d) => (mode === "one" ? 1 / d.unit : 1);
     const data = res.tornado.map((d) => ({ ...d, up2: d.up * sc(d), dn2: d.down * sc(d), u: mode === "one" ? 1 : d.unit }));
@@ -1800,10 +1800,10 @@ function senseLine(parent, L, fmtX, ymode) {
   hitR.addEventListener("pointermove", (ev) => {
     const q = near(ev); cross.setAttribute("x1", X(q.x)); cross.setAttribute("x2", X(q.x)); cross.setAttribute("visibility", "visible");
     const order = ymode === "norm" ? [["norm", "초당 데미지로 환산"], ["raw", "총 데미지 그대로"]] : [["raw", "총 데미지 그대로"], ["norm", "초당 데미지로 환산"]];
-    showTip(ev.clientX, ev.clientY, fmtX(q.x) + (q.x === L.cur ? " (지금 입력값)" : ""), order.map(([k, nm]) => ({ name: nm, value: sgn(q[k]), color: q[k] >= SENS_NOISE ? "var(--good)" : q[k] <= -SENS_NOISE ? "var(--bad)" : "var(--muted)" })));
+    showTip(ev.clientX, ev.clientY, fmtX(q.x) + (q.x === L.cur ? " (지금 입력값)" : ""), order.map(([k, nm]) => ({ name: nm, value: sgn(q[k]), color: q[k] >= SENS_NOISE ? "var(--s1)" : q[k] <= -SENS_NOISE ? "var(--s2)" : "var(--muted)" })));
   });
   hitR.addEventListener("pointerleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
-  for (const q of rows) { const v = q[ymode], col = v >= SENS_NOISE ? "var(--good)" : v <= -SENS_NOISE ? "var(--bad)" : "var(--muted)"; const c = sv("circle", { cx: X(q.x), cy: Y(q[ymode]), r: 4.5, fill: col, stroke: "var(--surface)", "stroke-width": 2 }, svg); const t = sv("title", {}, c); t.textContent = fmtX(q.x) + " → " + (q[ymode] >= 0 ? "+" : "") + q[ymode].toFixed(2) + "%"; }
+  for (const q of rows) { const v = q[ymode], col = v >= SENS_NOISE ? "var(--s1)" : v <= -SENS_NOISE ? "var(--s2)" : "var(--muted)"; const c = sv("circle", { cx: X(q.x), cy: Y(q[ymode]), r: 4.5, fill: col, stroke: "var(--surface)", "stroke-width": 2 }, svg); const t = sv("title", {}, c); t.textContent = fmtX(q.x) + " → " + (q[ymode] >= 0 ? "+" : "") + q[ymode].toFixed(2) + "%"; }
 }
 
 /* 타임라인: 위에서부터 초당 데미지 / 버프 지속 구간(막대) / 공격 스킬 발동(점). 가로축(시간)을 같이 쓴다 */
