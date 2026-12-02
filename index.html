@@ -267,10 +267,10 @@ th.sort:hover{color:var(--ink)}
 .tor{display:flex;flex-direction:column;gap:6px}
 .tr{display:grid;grid-template-columns:minmax(calc(96px*var(--fs,1)),calc(150px*var(--fs,1))) 1fr;gap:10px;align-items:center}
 .tr .tn{font-weight:600;font-size:calc(13px*var(--fs,1))}.tr .tn small{display:block;font:400 calc(11.5px*var(--fs,1)) var(--mono);color:var(--muted)}
-.tr .bar{position:relative;height:calc(26px*var(--fs,1));background:linear-gradient(var(--grid),var(--grid)) center/1px 100% no-repeat}
-.tr .bar i{position:absolute;top:3px;bottom:3px;border-radius:4px;min-width:2px}.tr .bar i.u{left:50%;background:var(--s1)}.tr .bar i.d{right:50%;background:var(--s2)}
-.tr .bar span{position:absolute;top:0;bottom:0;display:flex;align-items:center;font:600 calc(11.5px*var(--fs,1)) var(--mono);color:var(--ink);white-space:nowrap}
-.tr .bar .noise{position:absolute;top:0;bottom:0;background:var(--ink);opacity:.06;left:calc(50% - var(--n));width:calc(var(--n)*2)}
+.tr .tbar{position:relative;height:calc(26px*var(--fs,1));background:linear-gradient(var(--grid),var(--grid)) center/1px 100% no-repeat}
+.tr .tbar i{position:absolute;top:3px;bottom:3px;border-radius:4px;min-width:2px}.tr .tbar i.u{left:50%;background:var(--s1)}.tr .tbar i.d{right:50%;background:var(--s2)}
+.tr .tbar span{position:absolute;top:0;bottom:0;display:flex;align-items:center;font:600 calc(11.5px*var(--fs,1)) var(--mono);color:var(--ink);white-space:nowrap}
+.tr .tbar .noise{position:absolute;top:0;bottom:0;background:var(--ink);opacity:.06;left:calc(50% - var(--n));width:calc(var(--n)*2)}
 .slegend{display:flex;gap:14px;flex-wrap:wrap;font-size:calc(12.5px*var(--fs,1));color:var(--ink2)}.slegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .slc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(420px*var(--fs,1))),1fr));gap:14px}.slc{display:flex;flex-direction:column;gap:6px;min-width:0}
 .snote{border-left:3px solid var(--s4);padding:2px 10px;color:var(--ink2);font-size:calc(12.5px*var(--fs,1))}
@@ -1742,7 +1742,7 @@ function renderSensitivity(pane) {
     if (sortBy === "big") data.sort((a, b) => mag(b) - mag(a)); else if (sortBy === "small") data.sort((a, b) => mag(a) - mag(b));
     const list = el("div", { class: "tor" });
     for (const d of data) {
-      const w = (v) => Math.abs(v) / max * 50, bar = el("div", { class: "bar", style: "--n:" + (SENS_NOISE / max * 50) + "%" });
+      const w = (v) => Math.abs(v) / max * 50, bar = el("div", { class: "tbar", style: "--n:" + (SENS_NOISE / max * 50) + "%" });
       bar.append(el("div", { class: "noise" }), el("i", { class: "u", style: "width:" + w(d.up2) + "%" }), el("i", { class: "d", style: "width:" + w(d.dn2) + "%" }),
         el("span", { style: "left:calc(50% + " + w(d.up2) + "% + 6px)", text: fp(d.up2) }), el("span", { style: "right:calc(50% + " + w(d.dn2) + "% + 6px)", text: fp(d.dn2) }));
       list.append(el("div", { class: "tr" }, el("div", { class: "tn" }, kor[d.key], el("small", { text: "±" + (+d.u.toFixed(2)) + (pct.has(d.key) ? "%" : "") })), bar));
