@@ -1640,7 +1640,7 @@ const SENS_STATS = [          // [키, 이름, 기본 단위, %로 입력하는�
 const SENS_NOISE = 0.2;       // 사이클 타이밍 때문에 생기는 정도의 잡음(%): 이보다 작은 차이는 의미를 두지 않는다
 S.sensUnits = (() => { const v = store.get("blaster-dpm:sens-units-v2"); return v && typeof v === "object" ? v : {}; })();
 const sensUnit = (k) => { const u = Number(S.sensUnits[k]); return u > 0 ? u : SENS_STATS.find((x) => x[0] === k)[2]; };
-const sleep0 = () => new Promise((r) => setTimeout(r, 0));
+const sleep0 = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });      // setTimeout은 창을 내려 두면 한 번에 1초 이상 늦춰져서 쓰지 않는다
 function sensInputKey() { return canon({ o: overrides(), ex: extraClean() }); }
 
 async function runSensitivity(ui) {
@@ -1793,6 +1793,16 @@ function senseLine(parent, L, fmtX, ymode) {
   rows.forEach((q, i) => { if (i % every === 0 || i === rows.length - 1) { const t = sv("text", { x: X(q.x), y: H - 10 * fs, "text-anchor": "middle" }, ax); t.textContent = fmtX(q.x); } });
   sv("line", { x1: X(L.cur), x2: X(L.cur), y1: m.t, y2: H - m.b, stroke: "var(--s4)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
   sv("polyline", { points: rows.map((q) => X(q.x) + "," + Y(q[ymode])).join(" "), fill: "none", stroke: "var(--ink2)", "stroke-width": 1.8, "stroke-linejoin": "round" }, svg);
+  const cross = sv("line", { y1: m.t, y2: H - m.b, stroke: "var(--ink)", "stroke-width": 1, opacity: 0.5, visibility: "hidden" }, svg);
+  const hitR = sv("rect", { x: m.l - 8, y: m.t, width: W - m.l - m.r + 16, height: H - m.t - m.b, fill: "transparent", style: "cursor:crosshair" }, svg);
+  const near = (ev) => { const bb = svg.getBoundingClientRect(), px = (ev.clientX - bb.left) * (W / bb.width); return rows.reduce((a, q) => (Math.abs(X(q.x) - px) < Math.abs(X(a.x) - px) ? q : a), rows[0]); };
+  const sgn = (v) => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+  hitR.addEventListener("pointermove", (ev) => {
+    const q = near(ev); cross.setAttribute("x1", X(q.x)); cross.setAttribute("x2", X(q.x)); cross.setAttribute("visibility", "visible");
+    const order = ymode === "norm" ? [["norm", "초당 데미지로 환산"], ["raw", "총 데미지 그대로"]] : [["raw", "총 데미지 그대로"], ["norm", "초당 데미지로 환산"]];
+    showTip(ev.clientX, ev.clientY, fmtX(q.x) + (q.x === L.cur ? " (지금 입력값)" : ""), order.map(([k, nm]) => ({ name: nm, value: sgn(q[k]), color: q[k] >= SENS_NOISE ? "var(--good)" : q[k] <= -SENS_NOISE ? "var(--bad)" : "var(--muted)" })));
+  });
+  hitR.addEventListener("pointerleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
   for (const q of rows) { const v = q[ymode], col = v >= SENS_NOISE ? "var(--good)" : v <= -SENS_NOISE ? "var(--bad)" : "var(--muted)"; const c = sv("circle", { cx: X(q.x), cy: Y(q[ymode]), r: 4.5, fill: col, stroke: "var(--surface)", "stroke-width": 2 }, svg); const t = sv("title", {}, c); t.textContent = fmtX(q.x) + " → " + (q[ymode] >= 0 ? "+" : "") + q[ymode].toFixed(2) + "%"; }
 }
 
