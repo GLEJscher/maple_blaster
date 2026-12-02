@@ -647,6 +647,25 @@ def run_total(overrides_json="{}", extra_json="{}"):
     return sum(d for _, _, d in state.log)
 
 
+def sens_point(overrides_json="{}", extra_json="{}", n_big=0, horizon=0):
+    """스탯 민감도용: 한 번 실행해서 (1) 시뮬레이션 시간 안의 총 데미지, (2) 극딜 시작 시각 목록,
+    (3) n_big번째 극딜이 시작되기 직전까지의 초당 데미지를 돌려준다. 극딜 시작 시각이 달라지는 입력(쿨감, 딜레이)을
+    같은 길이로 비교하기 위해 (2), (3)을 쓴다. 시뮬레이션은 시간을 더 길게(horizon) 돌린 뒤 시뮬레이션 시간에서 자른다."""
+    overrides = dict(json.loads(overrides_json or "{}"))
+    sim_time = float(overrides.get("SIM_TIME", _default_ns()["SIM_TIME"]))
+    overrides["SIM_TIME"] = max(sim_time, float(horizon or 0))
+    ns, state = simulate(overrides, json.loads(extra_json or "{}"))
+    tr = state.trace
+    starts = []
+    for i, (t, n) in enumerate(tr):
+        if n == "인팬트리" and t > 1.0 and any("벙커 버스터" in n2 for _, n2 in tr[i + 1:i + 4]):
+            starts.append(round(float(t), 2))                 # 인팬트리를 누르는 시각 = 극딜 시작 (t=0의 첫 극딜은 제외)
+    total = sum(d for t, _, d in state.log if t < sim_time)
+    end = starts[n_big - 1] if n_big and len(starts) >= n_big else sim_time
+    dmg = sum(d for t, _, d in state.log if t < end)
+    return json.dumps({"total": total, "starts": starts, "end": end, "norm": dmg / end if end else 0}, ensure_ascii=False)
+
+
 def run_sim(overrides_json="{}", extra_json="{}"):
     overrides = json.loads(overrides_json or "{}")
     ns, state = simulate(overrides, json.loads(extra_json or "{}"))
