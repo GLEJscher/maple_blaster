@@ -666,6 +666,109 @@ def sens_point(overrides_json="{}", extra_json="{}", n_big=0, horizon=0):
     return json.dumps({"total": total, "starts": starts, "end": end, "norm": dmg / end if end else 0}, ensure_ascii=False)
 
 
+# ---------------------------------------------------------------------------------------------
+# 헥사 스킬 효율: 스킬 코어를 한 칸 올릴 때의 총 데미지 증가율과 강화 비용(솔 에르다 / 솔 에르다 조각)
+# ---------------------------------------------------------------------------------------------
+HEXA_HAMMER = "해머+리볼빙 캐논 마스터리"
+# (이름, 레벨 변수, 코어 종류, 이 스킬의 데미지로 세는 공격 이름들)
+HEXA_SKILLS = [
+    ("매그팡", "MF_LVL", "마스터리", ("매그넘 펀치", "더블 팡")),
+    ("릴파벙", "RPB_LVL", "마스터리", ("릴리즈 파일 벙커", "버스트 파일 벙커")),
+    (HEXA_HAMMER, "HAMM_LVL", "마스터리", ("해머 스매시", "리볼빙 캐논 마스터리")),      # 해머와 리볼빙 캐논 마스터리는 같은 레벨을 쓴다(MASTERY_LVL = HAMM_LVL)
+    ("리볼빙 캐논", "CANNON_LVL", "마스터리", ("리볼빙 캐논",)),
+    ("벙버", "BUNK_BUST_LVL", "강화", ("벙커 버스터",)),
+    ("발칸", "VULCAN_LVL", "강화", ("발칸 펀치",)),
+    ("버브", "BURN_BRK_LVL", "강화", ("버닝 브레이커",)),
+    ("앺숔", "AFT_SHCK_LVL", "강화", ("애프터이미지 쇼크",)),
+    ("오리진", "ORIGIN_LVL", "스킬", ("파이널 디스트로이어",)),
+    ("어센트", "VANGUARD_LVL", "스킬", ("뱅가드 임팩트",)),
+    ("오버히트", "OH_LVL", "3rd", ("오버히트 펀치",)),
+    ("헤카테", "HECATE_LVL", "공용", ("솔 헤카테", "스틱스", "플레게톤")),
+    ("인팬트리", "INFANTRY_LVL", "직업군", ("인팬트리",)),
+]
+# 강화 비용표: 줄 하나가 레벨 n -> n+1 (첫 줄은 0 -> 1), 칸 하나가 '솔 에르다 솔 에르다 조각'. 칸 순서: 스킬, 3rd 스킬, 마스터리, 강화, 공용, 직업군 공용 코어
+_HEXA_COST_TEXT = """5 100|7 140|3 50|4 75|7 125|4 90
+1 30|1 21|1 15|1 23|2 38|1 25
+1 35|1 26|1 18|1 27|2 44|1 30
+1 40|1 30|1 20|1 30|2 50|1 35
+2 45|1 34|1 23|2 34|3 57|2 40
+2 50|2 38|1 25|2 38|3 63|2 45
+2 55|2 43|1 28|2 42|3 69|2 50
+3 60|2 47|2 30|3 45|5 75|3 55
+3 65|2 51|2 33|3 49|5 82|3 60
+10 200|8 142|5 100|8 150|14 300|9 180
+3 80|2 62|2 40|3 60|5 110|3 73
+3 90|2 69|2 45|3 68|5 124|3 81
+4 100|3 77|2 50|3 75|6 138|3 90
+4 110|3 83|2 55|3 83|6 152|3 98
+4 120|3 91|2 60|3 90|6 165|4 107
+4 130|3 98|2 65|3 98|6 179|4 115
+4 140|3 105|2 70|3 105|6 193|4 124
+4 150|3 112|2 75|3 113|6 207|4 132
+5 160|3 120|3 80|4 120|7 220|4 141
+15 350|12 252|8 175|12 263|17 525|14 315
+5 170|4 128|3 85|4 128|7 234|4 151
+5 180|4 136|3 90|4 135|7 248|5 160
+5 190|4 145|3 95|4 143|7 262|5 170
+5 200|4 152|3 100|4 150|7 275|5 179
+5 210|4 161|3 105|4 158|7 289|5 189
+6 220|4 168|3 110|5 165|9 303|5 198
+6 230|5 177|3 115|5 173|9 317|5 208
+6 240|5 184|3 120|5 180|9 330|5 217
+7 250|5 193|4 125|6 188|10 344|6 227
+20 500|14 357|10 250|15 375|20 750|18 450"""
+_HEXA_CORES = ["스킬", "3rd", "마스터리", "강화", "공용", "직업군"]
+HEXA_COST = {c: [] for c in _HEXA_CORES}                    # HEXA_COST[코어][n] = (솔 에르다, 조각): 레벨 n -> n+1
+for _line in _HEXA_COST_TEXT.split("\n"):
+    for _i, _cell in enumerate(_line.split("|")):
+        _e, _p = _cell.split()
+        HEXA_COST[_HEXA_CORES[_i]].append((int(_e), int(_p)))
+# 0 -> 30 합계가 게임 표와 같은지 확인 (표를 옮겨 적다 틀리면 바로 알 수 있게)
+_HEXA_TOTAL = {"스킬": (150, 4500), "3rd": (117, 3442), "마스터리": (83, 2252), "강화": (123, 3383), "공용": (208, 6268), "직업군": (137, 4035)}
+for _c, _t in _HEXA_TOTAL.items():
+    assert (sum(e for e, _ in HEXA_COST[_c]), sum(p for _, p in HEXA_COST[_c])) == _t, f"헥사 강화 비용표 {_c} 코어 합계가 맞지 않음"
+
+
+def hexa_basis(overrides):
+    """헥사 스킬 효율의 계산 기준: 시뮬레이션 1200초 + 방무 노블을 뺀 풀도핑. 나머지는 입력 그대로."""
+    d = dict(overrides)
+    base = _default_ns()
+    dop = {k: False for k in base["DOPING_ON"]}
+    for k in ("노블(크게 한방)", "노블(길드의 이름으로)", "노블(보스 킬링 머신)", "영메", "세이람", "콜렉터", "고급 무기 제련", "챔피언의 가호 5단계"):
+        dop[k] = True                                       # 택1 항목은 가장 강한 쪽 (고급 무기 제련, 챔피언의 가호 5단계)
+    d["DOPING_ON"] = dop
+    d["ASCENT_DOPING_ON"] = {k: True for k in base["ASCENT_DOPING_ON"]}      # 붕어빵은 30분짜리를 쓴다 (15분짜리와 택1)
+    d.update(SIM_TIME=1200, NOBLE_CRIT=30, NOBLE_DAMAGE=30, NOBLE_BOSS=30)
+    return d
+
+
+def hexa_info(overrides_json="{}"):
+    """스킬 후보별 지금 레벨과, 30레벨까지 올릴 때의 누적 비용(솔 에르다 / 조각)."""
+    ns = build_namespace(hexa_basis(json.loads(overrides_json or "{}")))
+    out = []
+    for name, var, core, own in HEXA_SKILLS:
+        lvl = int(ns[var])
+        steps = HEXA_COST[core][max(lvl, 0):30]
+        erda, piece = [0], [0]
+        for e, p in steps:
+            erda.append(erda[-1] + e)
+            piece.append(piece[-1] + p)
+        out.append({"name": name, "core": core, "var": var, "lvl": lvl, "erda": erda, "piece": piece})
+    return json.dumps(out, ensure_ascii=False)
+
+
+def hexa_run(overrides_json="{}", extra_json="{}", levels_json="{}"):
+    """계산 기준에서 스킬 레벨을 levels({레벨 변수: 레벨})로 바꿔 한 번 실행한다. 총 데미지와 후보별 데미지를 돌려준다."""
+    ov = hexa_basis(json.loads(overrides_json or "{}"))
+    ov.update({k: int(v) for k, v in json.loads(levels_json or "{}").items()})
+    ns, state = simulate(ov, json.loads(extra_json or "{}"))
+    per = {}
+    for _, s, d in state.log:
+        per[s] = per.get(s, 0.0) + d
+    cand = {name: sum(per.get(a, 0.0) for a in own) for name, _, _, own in HEXA_SKILLS}
+    return json.dumps({"total": sum(per.values()), "cand": cand}, ensure_ascii=False)
+
+
 def run_sim(overrides_json="{}", extra_json="{}"):
     overrides = json.loads(overrides_json or "{}")
     ns, state = simulate(overrides, json.loads(extra_json or "{}"))

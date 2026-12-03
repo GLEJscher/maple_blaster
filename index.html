@@ -275,6 +275,18 @@ th.sort:hover{color:var(--ink)}
 .slc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(420px*var(--fs,1))),1fr));gap:14px}.slc{display:flex;flex-direction:column;gap:6px;min-width:0}
 .snote{border-left:3px solid var(--s4);padding:2px 10px;color:var(--ink2);font-size:calc(12.5px*var(--fs,1))}
 @media (max-width:520px){.tr{grid-template-columns:1fr;gap:2px}}
+.hx .hxrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hx .hxul{margin:0;padding-left:1.3em;color:var(--ink2);font-size:calc(13px*var(--fs,1))}.hx .hxul li{margin:2px 0}
+.hx .hxprog{height:6px;border-radius:999px;background:var(--grid);overflow:hidden;flex:1 1 160px;min-width:120px}.hx .hxprog i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+.hx .hxhead{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.hx .hxin{display:flex;flex-direction:column;gap:3px;font-size:calc(12.5px*var(--fs,1));color:var(--ink2)}.hx .hxinw{position:relative}.hx .hxinw input{width:calc(160px*var(--fs,1));padding-right:44px}
+.hx .hxinw span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted);font:600 calc(12px*var(--fs,1)) var(--mono);pointer-events:none}
+.hx .hxt{overflow-x:auto}.hx table{border-collapse:collapse;width:100%;font-size:calc(13px*var(--fs,1))}
+.hx th,.hx td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap;font-variant-numeric:tabular-nums}.hx th:first-child,.hx td:first-child{text-align:left}.hx th{color:var(--ink2);font-weight:600;font-size:calc(12px*var(--fs,1))}
+.hx .hxcore{color:var(--muted);font-size:calc(11.5px*var(--fs,1));margin-left:6px}.hx .hxup{color:var(--s1);font-weight:700}.hx .hxmute{color:var(--muted);text-align:left}
+.hx .hxeb{display:inline-block;height:9px;border-radius:3px;background:var(--s1);vertical-align:middle;margin-right:6px}
+.hx tr.hxtot td{font-weight:700;border-top:2px solid var(--ring)}
+.hxout{display:flex;flex-direction:column;gap:14px;margin-top:14px}
 .ruleintro{grid-column:1/-1;font-size:calc(13px*var(--fs,1));color:var(--ink2);line-height:1.65}.ruleintro p{margin:8px 0}.ruleintro .rhead{font-weight:700;color:var(--ink);margin:12px 0 4px}.ruleintro ol,.ruleintro ul{margin:0;padding-left:1.5em}.ruleintro li{margin:3px 0}
 .gearintro{grid-column:1/-1;font-size:calc(12.5px*var(--fs,1));color:var(--ink2);line-height:1.55;margin:-2px 0 2px}
 </style>
@@ -1607,20 +1619,21 @@ function renderAnalysis() {
     el("div", { class: "kpi" }, el("div", { class: "l", text: "DPS" }), el("div", { class: "v", text: fmtJo(r.per_second_total) })),
     el("div", { class: "kpi" }, el("div", { class: "l", text: "DPM" }), el("div", { class: "v", text: fmtJo(perMin, 1) })),
     el("div", { class: "kpi" }, el("div", { class: "l", text: "공격 횟수" }), el("div", { class: "v", text: fmt(r.skills.reduce((a, s) => a + s.count, 0), 0) + "회" })));
-  const paneSum = el("div", { class: "apane" }), paneTl = el("div", { class: "apane" }), paneSens = el("div", { class: "apane" });
-  const PANES = ["sum", "tl", "sens"];
-  const tabBtns = [["sum", "스킬·데미지"], ["tl", "버프·스킬 타임라인"], ["sens", "스탯 효율"]].map(([k, t]) => el("button", { class: "stab", type: "button", role: "tab", onclick: () => showPane(k) }, t));
+  const paneSum = el("div", { class: "apane" }), paneTl = el("div", { class: "apane" }), paneSens = el("div", { class: "apane" }), paneHexa = el("div", { class: "apane" });
+  const PANES = ["sum", "tl", "sens", "hexa"];
+  const tabBtns = [["sum", "스킬·데미지"], ["tl", "버프·스킬 타임라인"], ["sens", "스탯 효율"], ["hexa", "헥사 스킬 효율"]].map(([k, t]) => el("button", { class: "stab", type: "button", role: "tab", onclick: () => showPane(k) }, t));
   const showPane = (k) => {
     S.aPane = k;
     tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(PANES[i] === k)));
-    paneSum.hidden = k !== "sum"; paneTl.hidden = k !== "tl"; paneSens.hidden = k !== "sens";
+    paneSum.hidden = k !== "sum"; paneTl.hidden = k !== "tl"; paneSens.hidden = k !== "sens"; paneHexa.hidden = k !== "hexa";
     if (k === "sens" && !paneSens.firstChild) renderSensitivity(paneSens);
+    if (k === "hexa" && !paneHexa.firstChild) renderHexa(paneHexa);
     if (k === "tl" && !paneTl.firstChild) {      // 숨겨진 상태에서는 너비를 잴 수 없어서 처음 보일 때 그린다
       const c = el("section", { class: "card tl" }, el("div", { class: "cardhead" }, el("h2", { text: "버프·스킬 타임라인" })), el("p", { class: "sub2", text: "가로축은 시간입니다. 위에서부터 초당 데미지, 버프가 켜져 있던 구간(막대), 데미지가 발생한 공격 스킬(점)입니다. 그래프에 마우스를 올리면 그 순간 켜진 버프를 보여 줍니다. 파란 음영은 분석 구간입니다." }));
       paneTl.append(c); renderTimeline(c, r);
     }
   };
-  root.append(el("div", { class: "subtabs", role: "tablist", "aria-label": "분석 화면" }, tabBtns), paneSum, paneTl, paneSens);
+  root.append(el("div", { class: "subtabs", role: "tablist", "aria-label": "분석 화면" }, tabBtns), paneSum, paneTl, paneSens, paneHexa);
   paneSum.append(kpis);
   for (const card of ANALYSES) {
     const c = el("section", { class: "card" }, el("div", { class: "cardhead" }, el("h2", { text: card.title })), el("p", { class: "sub2", text: card.sub(r) }));
@@ -1800,6 +1813,216 @@ function senseLine(parent, L, fmtX, ymode) {
   });
   hitR.addEventListener("pointerleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
   for (const q of rows) { const v = q[ymode], col = v >= SENS_NOISE ? "var(--s1)" : v <= -SENS_NOISE ? "var(--s2)" : "var(--muted)"; const c = sv("circle", { cx: X(q.x), cy: Y(q[ymode]), r: 4.5, fill: col, stroke: "var(--surface)", "stroke-width": 2 }, svg); const t = sv("title", {}, c); t.textContent = fmtX(q.x) + " → " + (q[ymode] >= 0 ? "+" : "") + q[ymode].toFixed(2) + "%"; }
+}
+
+/* ============================ 헥사 스킬 효율 (분석 탭, 내부 이름은 hexa) ============================ */
+/* 스킬 코어를 한 칸 올릴 때 총 데미지가 얼마나 오르는지(시뮬레이션 1200초, 방무 노블을 뺀 풀도핑 기준)와 강화 비용을 비교하고,
+   예산 안에서 가장 효율 좋은 조합을 배낭 문제로 구한다. 스킬끼리 효과가 합쳐지므로(해머만 예외) 모든 스킬을 동시에 +k레벨씩 올린 실행 한 번으로 스킬별 증가분을 구한다 */
+const HEXA_HAMMER = "해머+리볼빙 캐논 마스터리";
+const HEXA_CORE = { 스킬: "스킬 코어", "3rd": "3rd 스킬 코어", 마스터리: "마스터리 코어", 강화: "강화 코어", 공용: "공용 코어", 직업군: "직업군 공용 코어" };
+S.hexaIn = (() => { const v = store.get("blaster-dpm:hexa-in"); return { P: "3000", E: "", G: "3", ob: "piece", cb: "piece", gb: "piece", ...(v && typeof v === "object" ? v : {}) }; })();
+const hexaKey = () => { const o = { ...overrides() }; for (const k of ["SIM_TIME", "t_0", "t_n", "DOPING_ON", "ASCENT_DOPING_ON", "NOBLE_CRIT", "NOBLE_DAMAGE", "NOBLE_BOSS", "NOBLE_IGNORE"]) delete o[k]; return canon({ o, ex: extraClean() }); };
+const hexaFp = (x) => (x >= 0 ? "+" : "") + x.toFixed(3) + "%";
+const hexaC = (n) => n.toLocaleString("ko-KR");
+
+async function runHexa(ui) {
+  if (S.hexa && S.hexa.running) return;
+  const o0 = overrides(), ex0 = extraClean(), key = hexaKey();
+  const st = S.hexa = { running: true, cancel: false, done: 0, N: 0 };
+  try {
+    S.py.globals.set("OVR_JSON", JSON.stringify(o0));
+    const info = JSON.parse(S.py.runPython("w.hexa_info(OVR_JSON)"));
+    const steps = (s) => s.piece.length - 1;
+    const rest = info.filter((s) => s.name !== HEXA_HAMMER), ham = info.find((s) => s.name === HEXA_HAMMER);
+    const maxk = Math.max(0, ...rest.map(steps)), hs = steps(ham);
+    st.N = 1 + maxk + hs;
+    const run = (levels) => { S.py.globals.set("OVR_JSON", JSON.stringify(o0)); S.py.globals.set("EXTRA_JSON", JSON.stringify(extraForPy(ex0))); S.py.globals.set("LV_JSON", JSON.stringify(levels)); return JSON.parse(S.py.runPython("w.hexa_run(OVR_JSON, EXTRA_JSON, LV_JSON)")); };
+    const tick = () => { ui.progress(st.done, st.N); return sleep0(); };
+    const t0 = performance.now();
+    const r0 = run({}); st.done++; await tick();
+    const base = r0.total, gains = Object.fromEntries(info.map((s) => [s.name, [0]]));
+    for (let k = 1; k <= maxk; k++) {                    // 해머를 뺀 모든 스킬을 동시에 +k레벨: 스킬별 데미지 차이가 그 스킬의 증가분이다
+      if (st.cancel) throw new Error("cancel");
+      const lv = {}; for (const s of rest) if (steps(s) > 0) lv[s.var] = Math.min(30, s.lvl + k);
+      const r = run(lv); st.done++; await tick();
+      for (const s of rest) if (k <= steps(s)) gains[s.name].push((r.cand[s.name] - r0.cand[s.name]) / base * 100);
+    }
+    for (let k = 1; k <= hs; k++) {                      // 해머는 레벨이 3의 배수가 되면 매그넘 펀치/더블 팡 데미지도 올라서 따로 잰다
+      if (st.cancel) throw new Error("cancel");
+      const r = run({ [ham.var]: ham.lvl + k }); st.done++; await tick();
+      gains[ham.name].push((r.total / base - 1) * 100);
+    }
+    st.res = { key, o0, ex0, base, ms: performance.now() - t0, runs: st.done, skills: info.map((s) => ({ ...s, gain: gains[s.name] })) };
+  } catch (e) { if (!(e && e.message === "cancel")) { st.error = String((e && e.message) || e); console.error(e); } }
+  st.running = false; ui.done();
+}
+
+/* 최적 조합: 스킬마다 올릴 칸 수를 하나씩 골라 비용 한도 안에서 증가율의 합을 가장 크게 한다 */
+function hexaDp1(K, key, B) {                           // 한 재화만 한도가 있을 때
+  const dp = new Float64Array(B + 1), ch = [];
+  for (const s of K) {
+    const nd = dp.slice(), c = new Uint8Array(B + 1);
+    for (let b = 0; b <= B; b++) for (let k = 1; k < s.gain.length; k++) { const cost = s[key][k]; if (cost > b) break; const v = dp[b - cost] + s.gain[k]; if (v > nd[b]) { nd[b] = v; c[b] = k; } }
+    dp.set(nd); ch.push(c);
+  }
+  return { dp, ch };
+}
+function hexaBack1(K, key, ch, B) { const plan = new Array(K.length).fill(0); let b = B; for (let i = K.length - 1; i >= 0; i--) { const k = ch[i][b]; plan[i] = k; if (k) b -= K[i][key][k]; } return plan; }
+function hexaDp2(K, P, E) {                             // 조각과 에르다 둘 다 한도가 있을 때
+  const W = E + 1, size = (P + 1) * W; let dp = new Float64Array(size); const ch = [];
+  for (const s of K) {
+    const nd = dp.slice(), c = new Uint8Array(size);
+    for (let k = 1; k < s.gain.length; k++) { const cp = s.piece[k], ce = s.erda[k], g = s.gain[k]; if (cp > P || ce > E) break;
+      for (let p = cp; p <= P; p++) { const base = p * W, from = (p - cp) * W - ce; for (let e = ce; e <= E; e++) { const v = dp[from + e] + g; if (v > nd[base + e]) { nd[base + e] = v; c[base + e] = k; } } } }
+    dp = nd; ch.push(c);
+  }
+  const plan = new Array(K.length).fill(0); let p = P, e = E;
+  for (let i = K.length - 1; i >= 0; i--) { const k = ch[i][p * W + e]; plan[i] = k; if (k) { p -= K[i].piece[k]; e -= K[i].erda[k]; } }
+  return plan;
+}
+function hexaPlan(K, P, E) {                            // P, E: 한도(없으면 null)
+  const totP = K.reduce((a, s) => a + s.piece[s.piece.length - 1], 0), totE = K.reduce((a, s) => a + s.erda[s.erda.length - 1], 0);
+  if (P != null) P = Math.min(P, totP); if (E != null) E = Math.min(E, totE);        // 모든 칸을 올리는 비용보다 큰 한도는 그만큼으로 본다
+  if (P != null && E != null) { if ((P + 1) * (E + 1) > 4e6) return { err: "한도가 너무 커서 한 번에 계산하기 어렵습니다. 한도를 줄이거나 한쪽만 입력해 주세요." }; return { plan: hexaDp2(K, P, E) }; }
+  const key = P != null ? "piece" : "erda", B = P != null ? P : E, { ch } = hexaDp1(K, key, B);
+  return { plan: hexaBack1(K, key, ch, B) };
+}
+const hexaSum = (K, pl, key) => pl.reduce((a, k, i) => a + (k ? K[i][key][k] : 0), 0);
+
+function renderHexa(pane) {
+  const IN = S.hexaIn, save = () => store.set("blaster-dpm:hexa-in", IN);
+  const card = el("section", { class: "card hx" }, el("div", { class: "cardhead" }, el("h2", { text: "헥사 스킬 효율" })));
+  card.append(el("p", { class: "sub2", text: "스킬 코어를 한 칸 올릴 때마다 총 데미지가 얼마나 오르는지, 솔 에르다 조각이나 솔 에르다를 얼마나 쓰는지로 비교하고, 예산 안에서 가장 효율 좋은 강화 조합을 찾아 줍니다." }));
+  card.append(el("div", { class: "hxrow" }, el("span", { class: "chip", text: "시뮬레이션 1200초" }), el("span", { class: "chip", text: "풀도핑 (방무 노블 제외)" }), el("span", { class: "chip", text: "나머지는 입력 탭 값" })));
+  const baseLi = el("li");
+  card.append(el("ul", { class: "hxul" },
+    el("li", { text: "이 화면의 계산은 입력 탭의 시뮬레이션 시간과 도핑 설정을 따르지 않고, 항상 시뮬레이션 1200초, 풀도핑 상태로 합니다." }),
+    el("li", { text: "방무 노블 제외 풀도핑" }), baseLi));
+  const runB = el("button", { class: "btn primary", type: "button" }, "헥사 스킬 효율 계산"), cancelB = el("button", { class: "btn", type: "button", disabled: true }, "취소");
+  const bar = el("i"), prog = el("div", { class: "hxprog", "aria-hidden": "true" }, bar), msg = el("span", { class: "fnote", role: "status", "aria-live": "polite" });
+  card.append(el("div", { class: "hxrow" }, runB, cancelB, prog), msg);
+  const out = el("div", { class: "hx hxout" }); pane.append(card, out);
+  const baseText = () => { const r = S.hexa && S.hexa.res; baseLi.textContent = "그 밖의 입력(스탯창 스펙, 스킬 레벨, 링크, 시드링, 극딜 순서, 어센트 사용 횟수 등)은 입력 탭 값 그대로입니다." + (r ? " 총 데미지 기준값은 " + hexaC(+(r.base / 1e12).toFixed(1)) + "조입니다." : ""); };
+  const ui = { progress: (d, N) => { bar.style.width = (d / N * 100) + "%"; msg.textContent = "계산 중 " + d + " / " + N; },
+    done: () => { runB.disabled = false; cancelB.disabled = true; if (S.hexa && S.hexa.error) msg.textContent = "계산하지 못했습니다: " + S.hexa.error; else if (S.hexa && S.hexa.cancel) msg.textContent = "취소했습니다"; refresh(); } };
+  runB.addEventListener("click", () => { runB.disabled = true; cancelB.disabled = false; bar.style.width = "0"; msg.textContent = "준비 중"; S.hexa = null; refresh(); runHexa(ui); });
+  cancelB.addEventListener("click", () => { if (S.hexa) S.hexa.cancel = true; });
+
+  let K = null, res = null, stale = false;
+  function refresh() {
+    out.textContent = ""; res = S.hexa && S.hexa.res; baseText();
+    if (!res) { if (!(S.hexa && (S.hexa.running || S.hexa.error || S.hexa.cancel))) msg.textContent = "아직 계산하지 않았습니다. 버튼을 누르면 파이썬을 여러 번 돌립니다 (수십 초 이내)."; return; }
+    K = res.skills; stale = res.key !== hexaKey(); bar.style.width = "100%";
+    msg.textContent = "마지막 계산: " + res.runs + "회 실행, " + fmt(res.ms / 1000, 1) + "초" + (stale ? " · 입력이 바뀌었습니다. 아래 결과는 이전 입력 기준이니 다시 계산해 주세요" : "");
+    buildOne(); buildBudget(); buildCurve(); buildGoal();
+  }
+  const seg = (items, cur, on) => el("span", { class: "seg", role: "group" }, ...items.map(([k, t]) => el("button", { type: "button", "aria-pressed": String(cur === k), onclick: () => on(k) }, t)));
+  const mkCard = (title, extra) => { const c = el("section", { class: "card hx", style: stale ? "opacity:.6" : "" }, el("div", { class: "cardhead hxhead" }, el("h2", { text: title }), extra || null)); out.append(c); return c; };
+  const numIn = (id, label, unit, key, onIn, step) => { const inp = el("input", { class: "num", id, type: "number", min: "0", step: step || "1", inputmode: "decimal", placeholder: key === "E" ? "제한 없음" : "", value: IN[key] });
+    inp.addEventListener("input", () => { IN[key] = inp.value; save(); onIn(); }); return el("label", { class: "hxin" }, label, el("div", { class: "hxinw" }, inp, el("span", { text: unit }))); };
+  const val = (key) => { const v = String(IN[key]).trim(); if (v === "") return null; const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 ? n : null; };
+  const debounce = (fn, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; };
+
+  /* 1) 한 칸 효율표 */
+  function buildOne() {
+    const c = mkCard("지금 올릴 수 있는 한 칸의 효율", seg([["piece", "조각 기준"], ["erda", "에르다 기준"]], IN.ob, (k) => { IN.ob = k; save(); refresh(); }));
+    const piece = IN.ob === "piece";
+    c.append(el("p", { class: "sub2", text: piece ? "효율 = 한 칸으로 오르는 총 데미지 % ÷ 쓰는 솔 에르다 조각. '조각 100개당' 열이 클수록 같은 조각으로 더 많이 오릅니다." : "효율 = 한 칸으로 오르는 총 데미지 % ÷ 쓰는 솔 에르다. '에르다 1개당' 열이 클수록 같은 에르다로 더 많이 오릅니다." }));
+    const rows = K.filter((s) => s.gain.length > 1).map((s) => ({ s, g: s.gain[1], e: s.erda[1], p: s.piece[1] }));
+    const eff = (r) => (piece ? r.g / r.p * 100 : r.g / r.e);
+    rows.sort((a, b) => eff(b) - eff(a)); const mx = Math.max(...rows.map(eff), 1e-9);
+    const t = el("table", {}, el("tr", {}, ...["스킬", "지금 → 다음", "증가율", "에르다", "조각", piece ? "조각 100개당" : "에르다 1개당"].map((h) => el("th", { text: h }))));
+    for (const r of rows) t.append(el("tr", {}, el("td", {}, r.s.name, el("span", { class: "hxcore", text: HEXA_CORE[r.s.core] })), el("td", { text: r.s.lvl + " → " + (r.s.lvl + 1) }), el("td", { class: "hxup", text: hexaFp(r.g) }),
+      el("td", { text: String(r.e) }), el("td", { text: String(r.p) }), el("td", {}, el("span", { class: "hxeb", style: "width:" + (eff(r) / mx * 60) + "px" }), fmt(eff(r), 3) + "%")));
+    for (const s of K.filter((x) => x.gain.length <= 1)) t.append(el("tr", {}, el("td", {}, s.name, el("span", { class: "hxcore", text: HEXA_CORE[s.core] })), el("td", { text: s.lvl + " (최대)" }), el("td", { colspan: "4", class: "hxmute", text: "더 올릴 수 없습니다" })));
+    c.append(el("div", { class: "hxt" }, t), el("div", { class: "snote", text: "효율은 칸마다 크게 달라서, 지금 한 칸이 좋아 보여도 몇 칸 뒤의 큰 보너스 구간까지 같이 봐야 정확합니다. 그래서 아래 '예산으로 최적 조합 찾기'가 여러 칸을 한꺼번에 비교합니다." }));
+  }
+
+  /* 계획(스킬별 올릴 칸) 표 + 실제 시뮬레이션 확인 */
+  function planView(host, pl, lead) {
+    host.textContent = "";
+    const rows = pl.map((k, i) => ({ s: K[i], k })).filter((r) => r.k > 0);
+    if (!rows.length) { host.append(el("div", { class: "snote", text: "이 한도로는 올릴 수 있는 칸이 없습니다." })); return; }
+    const g = hexaSum(K, pl, "gain"), p = hexaSum(K, pl, "piece"), e = hexaSum(K, pl, "erda");
+    const t = el("table", {}, el("tr", {}, ...["스킬", "레벨", "올릴 칸", "증가율", "에르다", "조각"].map((h) => el("th", { text: h }))));
+    for (const r of rows) t.append(el("tr", {}, el("td", {}, r.s.name, el("span", { class: "hxcore", text: HEXA_CORE[r.s.core] })), el("td", {}, r.s.lvl + " → ", el("b", { text: String(r.s.lvl + r.k) })), el("td", { text: "+" + r.k }),
+      el("td", { class: "hxup", text: hexaFp(r.s.gain[r.k]) }), el("td", { text: hexaC(r.s.erda[r.k]) }), el("td", { text: hexaC(r.s.piece[r.k]) })));
+    t.append(el("tr", { class: "hxtot" }, el("td", { text: "합계" }), el("td"), el("td", { text: "+" + rows.reduce((a, r) => a + r.k, 0) }), el("td", { class: "hxup", text: hexaFp(g) }), el("td", { text: hexaC(e) }), el("td", { text: hexaC(p) })));
+    const ver = el("div", { class: "snote" });
+    host.append(el("div", { class: "hxt" }, t), el("div", { class: "snote", text: lead + "총 데미지 " + hexaFp(g) + " (" + hexaC(+(res.base * g / 100 / 1e12).toFixed(1)) + "조)." }), ver);
+    verifyPlan(ver, pl, g);
+  }
+  function verifyPlan(host, pl, pred) {                 // 고른 조합을 실제로 한 번 시뮬레이션해서 예측과 같은지 확인한다
+    const tok = (host._tok = 1); host.textContent = "실제 시뮬레이션으로 확인하는 중…";
+    setTimeout(async () => {
+      await sleep0(); if (!host.isConnected || host._tok !== tok) return;
+      try {
+        const lv = {}; pl.forEach((k, i) => { if (k) lv[K[i].var] = K[i].lvl + k; });
+        S.py.globals.set("OVR_JSON", JSON.stringify(res.o0)); S.py.globals.set("EXTRA_JSON", JSON.stringify(extraForPy(res.ex0))); S.py.globals.set("LV_JSON", JSON.stringify(lv));
+        const r = JSON.parse(S.py.runPython("w.hexa_run(OVR_JSON, EXTRA_JSON, LV_JSON)")), actual = (r.total / res.base - 1) * 100;
+        if (host.isConnected) host.textContent = "실제로 이 조합을 시뮬레이션한 값: " + hexaFp(actual) + (Math.abs(actual - pred) < 0.0005 ? " (예측과 같음)" : " (예측 " + hexaFp(pred) + "과 " + fmt(Math.abs(actual - pred), 3) + "%p 차이)");
+      } catch (e) { if (host.isConnected) host.textContent = ""; }
+    }, 400);
+  }
+
+  /* 2) 예산으로 최적 조합 */
+  let resB;
+  function buildBudget() {
+    const c = mkCard("예산으로 최적 조합 찾기");
+    c.append(el("p", { class: "sub2", text: "쓸 수 있는 재화를 입력하면 총 데미지가 가장 많이 오르는 강화 조합을 구합니다. 조각이나 에르다 중 하나만 입력해도 되고, 둘 다 입력하면 둘 다 지키는 조합을 구합니다." }));
+    const upd = debounce(updBudget, 250);
+    c.append(el("div", { class: "hxrow" }, numIn("hx-P", "솔 에르다 조각 한도", "조각", "P", upd), numIn("hx-E", "솔 에르다 한도", "개", "E", upd)));
+    resB = el("div"); c.append(resB); updBudget();
+  }
+  function updBudget() {
+    const P = val("P"), E = val("E");
+    if (P == null && E == null) { resB.textContent = ""; resB.append(el("div", { class: "snote", text: "조각 한도나 에르다 한도 중 하나는 입력해 주세요." })); return; }
+    const r = hexaPlan(K, P, E);
+    if (r.err) { resB.textContent = ""; resB.append(el("div", { class: "snote", text: r.err })); return; }
+    planView(resB, r.plan, P != null && E != null ? "조각과 에르다 한도를 모두 지키는 조합입니다. " : P != null ? "조각 한도 안에서 가장 많이 오르는 조합입니다(쓰는 에르다는 결과로 표시). " : "에르다 한도 안에서 가장 많이 오르는 조합입니다(쓰는 조각은 결과로 표시). ");
+    drawCurve();
+  }
+
+  /* 3) 비용 대비 곡선 */
+  let curveBox;
+  function buildCurve() {
+    const c = mkCard("비용을 늘리면 얼마나 오르나", seg([["piece", "조각"], ["erda", "에르다"]], IN.cb, (k) => { IN.cb = k; save(); refresh(); }));
+    c.append(el("p", { class: "sub2", text: "각 비용에서 고를 수 있는 최적 조합의 증가율입니다. 선이 완만해지는 지점부터는 같은 비용을 더 써도 효율이 떨어집니다. 점선은 위에서 입력한 한도입니다. 이 곡선은 고른 재화 하나만 제한하고 다른 재화는 제한이 없다고 본 값이라, 위에서 둘 다 입력했을 때의 결과와 다를 수 있습니다." }));
+    curveBox = el("div"); c.append(curveBox); drawCurve();
+  }
+  function drawCurve() {
+    if (!curveBox) return; curveBox.textContent = "";
+    const key = IN.cb, tot = K.reduce((a, s) => a + s[key][s[key].length - 1], 0), cap = Math.max(1, Math.min(tot, key === "piece" ? 10000 : 300)), { dp } = hexaDp1(K, key, cap);
+    const fs = Math.max(0.8, parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs")) || 1), H = Math.round(240 * fs), m = { l: Math.round(46 * fs), r: 14, t: 12, b: Math.round(30 * fs) };
+    const { svg, W } = chartBox(curveBox, H), ymax = Math.max(1, Math.ceil(dp[cap] / 2) * 2);
+    const X = (b) => m.l + b / cap * (W - m.l - m.r), Y = (v) => m.t + (1 - v / ymax) * (H - m.t - m.b), ax = sv("g", { class: "axis" }, svg);
+    for (let v = 0; v <= ymax; v += ymax > 12 ? 4 : 2) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: "gridl" }, ax); const t = sv("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }, ax); t.textContent = v + "%"; }
+    const step = key === "piece" ? (cap > 5000 ? 2000 : 1000) : (cap > 150 ? 50 : 25); for (let b = 0; b <= cap; b += step) { const t = sv("text", { x: X(b), y: H - 8 * fs, "text-anchor": "middle" }, ax); t.textContent = hexaC(b); }
+    let pts = ""; for (let b = 0; b <= cap; b += cap / 300) pts += X(b) + "," + Y(dp[Math.round(b)]) + " ";
+    sv("polyline", { points: pts, fill: "none", stroke: "var(--s1)", "stroke-width": 2.4, "stroke-linejoin": "round" }, svg);
+    const lim = val(key === "piece" ? "P" : "E");
+    if (lim != null && lim <= cap) { sv("line", { x1: X(lim), x2: X(lim), y1: m.t, y2: H - m.b, stroke: "var(--s4)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg); sv("circle", { cx: X(lim), cy: Y(dp[lim]), r: 4.5, fill: "var(--s1)", stroke: "var(--surface)", "stroke-width": 2 }, svg);
+      const t = sv("text", { x: Math.min(X(lim) + 8, W - 60 * fs), y: Y(dp[lim]) - 8 }, svg); t.textContent = fmt(dp[lim], 2) + "%"; t.style.fill = "var(--ink)"; }
+  }
+
+  /* 4) 목표 증가율 -> 최소 비용 */
+  let resG;
+  function buildGoal() {
+    const c = mkCard("목표 증가율까지 가장 싸게");
+    c.append(el("p", { class: "sub2", text: "총 데미지를 몇 % 올리고 싶은지 입력하면, 그 목표를 달성하는 가장 적은 비용의 조합을 구합니다." }));
+    const upd = debounce(updGoal, 250);
+    c.append(el("div", { class: "hxrow" }, numIn("hx-G", "목표 증가율", "%", "G", upd, "0.1"), seg([["piece", "조각을 가장 적게"], ["erda", "에르다를 가장 적게"]], IN.gb, (k) => { IN.gb = k; save(); refresh(); })));
+    resG = el("div"); c.append(resG); updGoal();
+  }
+  function updGoal() {
+    const g = Number(IN.G), key = IN.gb; resG.textContent = "";
+    if (!(g > 0)) { resG.append(el("div", { class: "snote", text: "목표 증가율을 입력해 주세요." })); return; }
+    const cap = K.reduce((a, s) => a + s[key][s[key].length - 1], 0), { dp, ch } = hexaDp1(K, key, cap);
+    let b = -1; for (let i = 0; i <= cap; i++) if (dp[i] >= g - 1e-9) { b = i; break; }
+    if (b < 0) { resG.append(el("div", { class: "snote", text: "모든 스킬을 30레벨까지 올려도 " + hexaFp(dp[cap]) + "라서 이 목표에는 닿지 못합니다." })); return; }
+    planView(resG, hexaBack1(K, key, ch, b), "목표 " + fmt(g, 2) + "%를 " + (key === "piece" ? "조각" : "에르다") + " " + hexaC(b) + "개로 달성하는 가장 싼 조합입니다. ");
+  }
+  refresh();
 }
 
 /* 타임라인: 위에서부터 초당 데미지 / 버프 지속 구간(막대) / 공격 스킬 발동(점). 가로축(시간)을 같이 쓴다 */
