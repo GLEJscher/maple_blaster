@@ -281,7 +281,7 @@ th.sort:hover{color:var(--ink)}
 .hx .hxhead{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
 .hx .hxin{display:flex;flex-direction:column;gap:3px;font-size:calc(12.5px*var(--fs,1));color:var(--ink2)}.hx .hxinw{position:relative}.hx .hxinw input{width:calc(160px*var(--fs,1));padding-right:44px}
 .hx .hxinw span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted);font:600 calc(12px*var(--fs,1)) var(--mono);pointer-events:none}
-.hx .hxt{overflow-x:auto}.hx table{border-collapse:collapse;width:100%;font-size:calc(13px*var(--fs,1))}
+.hx .hxt{overflow-x:auto}.hx .hxscroll{max-height:520px;overflow:auto}.hx table{border-collapse:collapse;width:100%;font-size:calc(13px*var(--fs,1))}
 .hx th,.hx td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap;font-variant-numeric:tabular-nums}.hx th:first-child,.hx td:first-child{text-align:left}.hx th{color:var(--ink2);font-weight:600;font-size:calc(12px*var(--fs,1))}
 .hx .hxcore{color:var(--muted);font-size:calc(11.5px*var(--fs,1));margin-left:6px}.hx .hxup{color:var(--s1);font-weight:700}.hx .hxmute{color:var(--muted);text-align:left}
 .hx .hxeb{display:inline-block;height:9px;border-radius:3px;background:var(--s1);vertical-align:middle;margin-right:6px}
@@ -1820,7 +1820,7 @@ function senseLine(parent, L, fmtX, ymode) {
    예산 안에서 가장 효율 좋은 조합을 배낭 문제로 구한다. 스킬끼리 효과가 합쳐지므로(해머만 예외) 모든 스킬을 동시에 +k레벨씩 올린 실행 한 번으로 스킬별 증가분을 구한다 */
 const HEXA_HAMMER = "해머+리볼빙 캐논 마스터리";
 const HEXA_CORE = { 스킬: "스킬 코어", "3rd": "3rd 스킬 코어", 마스터리: "마스터리 코어", 강화: "강화 코어", 공용: "공용 코어", 직업군: "직업군 공용 코어" };
-S.hexaIn = (() => { const v = store.get("blaster-dpm:hexa-in"); return { P: "3000", E: "", G: "3", ob: "piece", cb: "piece", gb: "piece", ...(v && typeof v === "object" ? v : {}) }; })();
+S.hexaIn = (() => { const v = store.get("blaster-dpm:hexa-in"); return { P: "3000", E: "", G: "3", ob: "piece", cb: "piece", gb: "piece", rb: "piece", ...(v && typeof v === "object" ? v : {}) }; })();
 const hexaKey = () => { const o = { ...overrides() }; for (const k of ["SIM_TIME", "t_0", "t_n", "DOPING_ON", "ASCENT_DOPING_ON", "NOBLE_CRIT", "NOBLE_DAMAGE", "NOBLE_BOSS", "NOBLE_IGNORE"]) delete o[k]; return canon({ o, ex: extraClean() }); };
 const hexaFp = (x) => (x >= 0 ? "+" : "") + x.toFixed(3) + "%";
 const hexaC = (n) => n.toLocaleString("ko-KR");
@@ -1887,6 +1887,18 @@ function hexaPlan(K, P, E) {                            // P, E: 한도(없으�
   const key = P != null ? "piece" : "erda", B = P != null ? P : E, { ch } = hexaDp1(K, key, B);
   return { plan: hexaBack1(K, key, ch, B) };
 }
+function hexaRoadmap(K, key) {
+  const other = key === "piece" ? "erda" : "piece", segs = [];
+  for (const s of K) {
+    const pts = s.gain.map((g, k) => [s[key][k], g, k]), hull = [pts[0]];
+    for (const q of pts.slice(1)) {                      // 볼록 껍질: 보너스 레벨 앞의 효율 낮은 칸을 묶어서 한 구간으로 본다
+      while (hull.length >= 2) { const a = hull[hull.length - 2], b = hull[hull.length - 1]; if ((b[1] - a[1]) * (q[0] - b[0]) <= (q[1] - b[1]) * (b[0] - a[0])) hull.pop(); else break; }
+      hull.push(q);
+    }
+    for (let j = 1; j < hull.length; j++) { const a = hull[j - 1], b = hull[j]; if (b[0] > a[0] && b[1] > a[1]) segs.push({ s, from: a[2], to: b[2], cost: b[0] - a[0], other: s[other][b[2]] - s[other][a[2]], gain: b[1] - a[1], slope: (b[1] - a[1]) / (b[0] - a[0]) }); }
+  }
+  return segs.sort((x, y) => y.slope - x.slope || x.from - y.from);
+}
 const hexaSum = (K, pl, key) => pl.reduce((a, k, i) => a + (k ? K[i][key][k] : 0), 0);
 
 function renderHexa(pane) {
@@ -1914,7 +1926,7 @@ function renderHexa(pane) {
     if (!res) { if (!(S.hexa && (S.hexa.running || S.hexa.error || S.hexa.cancel))) msg.textContent = "아직 계산하지 않았습니다. 버튼을 누르면 파이썬을 여러 번 돌립니다 (수십 초 이내)."; return; }
     K = res.skills; stale = res.key !== hexaKey(); bar.style.width = "100%";
     msg.textContent = "마지막 계산: " + res.runs + "회 실행, " + fmt(res.ms / 1000, 1) + "초" + (stale ? " · 입력이 바뀌었습니다. 아래 결과는 이전 입력 기준이니 다시 계산해 주세요" : "");
-    buildOne(); buildBudget(); buildCurve(); buildGoal();
+    buildOne(); buildAll(); buildBudget(); buildCurve(); buildGoal();
   }
   const seg = (items, cur, on) => el("span", { class: "seg", role: "group" }, ...items.map(([k, t]) => el("button", { type: "button", "aria-pressed": String(cur === k), onclick: () => on(k) }, t)));
   const mkCard = (title, extra) => { const c = el("section", { class: "card hx", style: stale ? "opacity:.6" : "" }, el("div", { class: "cardhead hxhead" }, el("h2", { text: title }), extra || null)); out.append(c); return c; };
@@ -1938,8 +1950,17 @@ function renderHexa(pane) {
     c.append(el("div", { class: "hxt" }, t), el("div", { class: "snote", text: "효율은 칸마다 크게 달라서, 지금 한 칸이 좋아 보여도 몇 칸 뒤의 큰 보너스 구간까지 같이 봐야 정확합니다. 그래서 아래 '예산으로 최적 조합 찾기'가 여러 칸을 한꺼번에 비교합니다." }));
   }
 
+  const allPlan = () => K.map((s) => s.gain.length - 1);
+  const allSum = () => { const pl = allPlan(); return { g: hexaSum(K, pl, "gain"), p: hexaSum(K, pl, "piece"), e: hexaSum(K, pl, "erda") }; };
+  /* 모든 스킬을 30레벨까지 올렸을 때의 요약 */
+  function buildAll() {
+    const c = mkCard("모든 스킬을 30레벨까지 올리면");
+    c.append(el("p", { class: "sub2", text: "한도를 정하지 않고 위 표의 스킬을 전부 30레벨까지 올렸을 때의 총 증가율과 필요한 재화입니다. 아래 조합이 이것의 어느 정도를 얻는지 비교할 때 기준이 됩니다." }));
+    const box = el("div"); c.append(box);
+    if (!allPlan().some((k) => k > 0)) box.append(el("div", { class: "snote", text: "모든 스킬이 이미 30레벨입니다." })); else planView(box, allPlan(), "");
+  }
   /* 계획(스킬별 올릴 칸) 표 + 실제 시뮬레이션 확인 */
-  function planView(host, pl, lead) {
+  function planView(host, pl, lead, cmp) {
     host.textContent = "";
     const rows = pl.map((k, i) => ({ s: K[i], k })).filter((r) => r.k > 0);
     if (!rows.length) { host.append(el("div", { class: "snote", text: "이 한도로는 올릴 수 있는 칸이 없습니다." })); return; }
@@ -1949,7 +1970,9 @@ function renderHexa(pane) {
       el("td", { class: "hxup", text: hexaFp(r.s.gain[r.k]) }), el("td", { text: hexaC(r.s.erda[r.k]) }), el("td", { text: hexaC(r.s.piece[r.k]) })));
     t.append(el("tr", { class: "hxtot" }, el("td", { text: "합계" }), el("td"), el("td", { text: "+" + rows.reduce((a, r) => a + r.k, 0) }), el("td", { class: "hxup", text: hexaFp(g) }), el("td", { text: hexaC(e) }), el("td", { text: hexaC(p) })));
     const ver = el("div", { class: "snote" });
-    host.append(el("div", { class: "hxt" }, t), el("div", { class: "snote", text: lead + "총 데미지 " + hexaFp(g) + " (" + hexaC(+(res.base * g / 100 / 1e12).toFixed(1)) + "조)." }), ver);
+    host.append(el("div", { class: "hxt" }, t), el("div", { class: "snote", text: lead + "총 데미지 " + hexaFp(g) + " (" + hexaC(+(res.base * g / 100 / 1e12).toFixed(1)) + "조)." }));
+    if (cmp) { const A = allSum(); host.append(el("div", { class: "snote", text: "모든 스킬을 30레벨까지 올릴 때(" + hexaFp(A.g) + ", 조각 " + hexaC(A.p) + ", 에르다 " + hexaC(A.e) + ")와 비교하면, 증가율의 " + fmt(g / A.g * 100, 1) + "%를 조각 " + fmt(p / A.p * 100, 1) + "%, 에르다 " + fmt(e / A.e * 100, 1) + "%로 얻는 조합입니다." })); }
+    host.append(ver);
     verifyPlan(ver, pl, g);
   }
   function verifyPlan(host, pl, pred) {                 // 고른 조합을 실제로 한 번 시뮬레이션해서 예측과 같은지 확인한다
@@ -1969,20 +1992,34 @@ function renderHexa(pane) {
   let resB;
   function buildBudget() {
     const c = mkCard("예산으로 최적 조합 찾기");
-    c.append(el("p", { class: "sub2", text: "쓸 수 있는 재화를 입력하면 총 데미지가 가장 많이 오르는 강화 조합을 구합니다. 조각이나 에르다 중 하나만 입력해도 되고, 둘 다 입력하면 둘 다 지키는 조합을 구합니다." }));
+    c.append(el("p", { class: "sub2", text: "쓸 수 있는 재화를 입력하면 총 데미지가 가장 많이 오르는 강화 조합을 구합니다. 조각이나 에르다 중 하나만 입력해도 되고, 둘 다 입력하면 둘 다 지키는 조합을 구합니다. 둘 다 비워 두면 한도 없이 어떤 순서로 올리면 효율이 가장 좋은지 보여 줍니다." }));
     const upd = debounce(updBudget, 250);
     c.append(el("div", { class: "hxrow" }, numIn("hx-P", "솔 에르다 조각 한도", "조각", "P", upd), numIn("hx-E", "솔 에르다 한도", "개", "E", upd)));
     resB = el("div"); c.append(resB); updBudget();
   }
   function updBudget() {
     const P = val("P"), E = val("E");
-    if (P == null && E == null) { resB.textContent = ""; resB.append(el("div", { class: "snote", text: "조각 한도나 에르다 한도 중 하나는 입력해 주세요." })); return; }
+    if (P == null && E == null) { roadmapView(resB); drawCurve(); return; }
     const r = hexaPlan(K, P, E);
     if (r.err) { resB.textContent = ""; resB.append(el("div", { class: "snote", text: r.err })); return; }
-    planView(resB, r.plan, P != null && E != null ? "조각과 에르다 한도를 모두 지키는 조합입니다. " : P != null ? "조각 한도 안에서 가장 많이 오르는 조합입니다(쓰는 에르다는 결과로 표시). " : "에르다 한도 안에서 가장 많이 오르는 조합입니다(쓰는 조각은 결과로 표시). ");
+    planView(resB, r.plan, P != null && E != null ? "조각과 에르다 한도를 모두 지키는 조합입니다. " : P != null ? "조각 한도 안에서 가장 많이 오르는 조합입니다(쓰는 에르다는 결과로 표시). " : "에르다 한도 안에서 가장 많이 오르는 조합입니다(쓰는 조각은 결과로 표시). ", true);
     drawCurve();
   }
 
+  /* 한도가 없을 때: 효율 좋은 순서(로드맵) */
+  function roadmapView(host) {
+    host.textContent = ""; const key = IN.rb, piece = key === "piece", segs = hexaRoadmap(K, key);
+    host.append(el("div", { class: "hxrow" }, el("span", { class: "fnote", text: "효율 기준" }), seg([["piece", "조각 기준"], ["erda", "에르다 기준"]], key, (k) => { IN.rb = k; save(); roadmapView(host); })));
+    if (!segs.length) { host.append(el("div", { class: "snote", text: "올릴 수 있는 칸이 없습니다." })); return; }
+    const t = el("table", {}, el("tr", {}, ...["순서", "스킬", "레벨", "증가율", "에르다", "조각", piece ? "조각 100개당" : "에르다 1개당", "누적 증가율", "누적 에르다", "누적 조각"].map((h) => el("th", { text: h }))));
+    let cg = 0, cp = 0, ce = 0;
+    segs.forEach((x, i) => {
+      const p = piece ? x.cost : x.other, e = piece ? x.other : x.cost; cg += x.gain; cp += p; ce += e;
+      t.append(el("tr", {}, el("td", { text: String(i + 1) }), el("td", {}, x.s.name, el("span", { class: "hxcore", text: HEXA_CORE[x.s.core] })), el("td", { text: (x.s.lvl + x.from) + " → " + (x.s.lvl + x.to) }), el("td", { class: "hxup", text: hexaFp(x.gain) }),
+        el("td", { text: hexaC(e) }), el("td", { text: hexaC(p) }), el("td", { text: fmt(piece ? x.slope * 100 : x.slope, 3) + "%" }), el("td", { class: "hxup", text: hexaFp(cg) }), el("td", { text: hexaC(ce) }), el("td", { text: hexaC(cp) })));
+    });
+    host.append(el("div", { class: "hxt hxscroll" }, t), el("div", { class: "snote", text: "한도가 없을 때는 이 순서대로 위에서부터 올리면 같은 비용으로 가장 많이 오릅니다. 보너스 레벨 앞의 효율이 낮은 칸은 뒤의 큰 보너스와 묶어서 한 구간으로 보았기 때문에, 한 구간 안의 칸은 한꺼번에 올리는 것이 좋습니다. 맨 아래까지 가면 모든 스킬이 30레벨입니다. 누적 열을 보고 원하는 지점까지만 올리면 됩니다." }));
+  }
   /* 3) 비용 대비 곡선 */
   let curveBox;
   function buildCurve() {
