@@ -275,6 +275,7 @@ th.sort:hover{color:var(--ink)}
 .slc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(420px*var(--fs,1))),1fr));gap:14px}.slc{display:flex;flex-direction:column;gap:6px;min-width:0}
 .snote{border-left:3px solid var(--s4);padding:2px 10px;color:var(--ink2);font-size:calc(12.5px*var(--fs,1))}
 @media (max-width:520px){.tr{grid-template-columns:1fr;gap:2px}}
+.hx .hxem{font-weight:700;color:var(--ink);background:var(--accent-wash);border-radius:4px;padding:1px 5px}
 .hx .hxrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .hx .hxul{margin:0;padding-left:1.3em;color:var(--ink2);font-size:calc(13px*var(--fs,1))}.hx .hxul li{margin:2px 0}
 .hx .hxprog{height:6px;border-radius:999px;background:var(--grid);overflow:hidden;flex:1 1 160px;min-width:120px}.hx .hxprog i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
@@ -283,6 +284,7 @@ th.sort:hover{color:var(--ink)}
 .hx .hxinw span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted);font:600 calc(12px*var(--fs,1)) var(--mono);pointer-events:none}
 .hx .hxt{overflow-x:auto}.hx .hxscroll{max-height:520px;overflow:auto}.hx table{border-collapse:collapse;width:100%;font-size:calc(13px*var(--fs,1))}
 .hx th,.hx td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap;font-variant-numeric:tabular-nums}.hx th:first-child,.hx td:first-child{text-align:left}.hx th{color:var(--ink2);font-weight:600;font-size:calc(12px*var(--fs,1))}
+.hx th.hxl,.hx td.hxl{text-align:left}
 .hx .hxcore{color:var(--muted);font-size:calc(11.5px*var(--fs,1));margin-left:6px}.hx .hxup{color:var(--s1);font-weight:700}.hx .hxmute{color:var(--muted);text-align:left}
 .hx .hxeb{display:inline-block;height:9px;border-radius:3px;background:var(--s1);vertical-align:middle;margin-right:6px}
 .hx tr.hxtot td{font-weight:700;border-top:2px solid var(--ring)}
@@ -1930,7 +1932,7 @@ function renderHexa(pane) {
   }
   const seg = (items, cur, on) => el("span", { class: "seg", role: "group" }, ...items.map(([k, t]) => el("button", { type: "button", "aria-pressed": String(cur === k), onclick: () => on(k) }, t)));
   const mkCard = (title, extra) => { const c = el("section", { class: "card hx", style: stale ? "opacity:.6" : "" }, el("div", { class: "cardhead hxhead" }, el("h2", { text: title }), extra || null)); out.append(c); return c; };
-  const numIn = (id, label, unit, key, onIn, step) => { const inp = el("input", { class: "num", id, type: "number", min: "0", step: step || "1", inputmode: "decimal", placeholder: key === "E" ? "제한 없음" : "", value: IN[key] });
+  const numIn = (id, label, unit, key, onIn, step) => { const inp = el("input", { class: "num", id, type: "number", min: "0", step: step || "1", inputmode: "decimal", placeholder: key === "P" || key === "E" ? "한도 없음" : "", value: IN[key] });
     inp.addEventListener("input", () => { IN[key] = inp.value; save(); onIn(); }); return el("label", { class: "hxin" }, label, el("div", { class: "hxinw" }, inp, el("span", { text: unit }))); };
   const val = (key) => { const v = String(IN[key]).trim(); if (v === "") return null; const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 ? n : null; };
   const debounce = (fn, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; };
@@ -1992,7 +1994,8 @@ function renderHexa(pane) {
   let resB;
   function buildBudget() {
     const c = mkCard("예산으로 최적 조합 찾기");
-    c.append(el("p", { class: "sub2", text: "쓸 수 있는 재화를 입력하면 총 데미지가 가장 많이 오르는 강화 조합을 구합니다. 조각이나 에르다 중 하나만 입력해도 되고, 둘 다 입력하면 둘 다 지키는 조합을 구합니다. 둘 다 비워 두면 한도 없이 어떤 순서로 올리면 효율이 가장 좋은지 보여 줍니다." }));
+    c.append(el("p", { class: "sub2" }, "쓸 수 있는 재화를 입력하면 총 데미지가 가장 많이 오르는 강화 조합을 구합니다. 조각이나 에르다 중 하나만 입력해도 되고, 둘 다 입력하면 둘 다 지키는 조합을 구합니다. ",
+      el("b", { class: "hxem", text: "둘 다 비워 두면 한도 없이 어떤 순서로 올리면 효율이 가장 좋은지 보여 줍니다." })));
     const upd = debounce(updBudget, 250);
     c.append(el("div", { class: "hxrow" }, numIn("hx-P", "솔 에르다 조각 한도", "조각", "P", upd), numIn("hx-E", "솔 에르다 한도", "개", "E", upd)));
     resB = el("div"); c.append(resB); updBudget();
@@ -2011,11 +2014,11 @@ function renderHexa(pane) {
     host.textContent = ""; const key = IN.rb, piece = key === "piece", segs = hexaRoadmap(K, key);
     host.append(el("div", { class: "hxrow" }, el("span", { class: "fnote", text: "효율 기준" }), seg([["piece", "조각 기준"], ["erda", "에르다 기준"]], key, (k) => { IN.rb = k; save(); roadmapView(host); })));
     if (!segs.length) { host.append(el("div", { class: "snote", text: "올릴 수 있는 칸이 없습니다." })); return; }
-    const t = el("table", {}, el("tr", {}, ...["순서", "스킬", "레벨", "증가율", "에르다", "조각", piece ? "조각 100개당" : "에르다 1개당", "누적 증가율", "누적 에르다", "누적 조각"].map((h) => el("th", { text: h }))));
+    const t = el("table", {}, el("tr", {}, ...["순서", "스킬", "레벨", "증가율", "에르다", "조각", piece ? "조각 100개당" : "에르다 1개당", "누적 증가율", "누적 에르다", "누적 조각"].map((h, i) => el("th", { class: i === 1 ? "hxl" : "", text: h }))));
     let cg = 0, cp = 0, ce = 0;
     segs.forEach((x, i) => {
       const p = piece ? x.cost : x.other, e = piece ? x.other : x.cost; cg += x.gain; cp += p; ce += e;
-      t.append(el("tr", {}, el("td", { text: String(i + 1) }), el("td", {}, x.s.name, el("span", { class: "hxcore", text: HEXA_CORE[x.s.core] })), el("td", { text: (x.s.lvl + x.from) + " → " + (x.s.lvl + x.to) }), el("td", { class: "hxup", text: hexaFp(x.gain) }),
+      t.append(el("tr", {}, el("td", { text: String(i + 1) }), el("td", { class: "hxl" }, x.s.name, el("span", { class: "hxcore", text: HEXA_CORE[x.s.core] })), el("td", { text: (x.s.lvl + x.from) + " → " + (x.s.lvl + x.to) }), el("td", { class: "hxup", text: hexaFp(x.gain) }),
         el("td", { text: hexaC(e) }), el("td", { text: hexaC(p) }), el("td", { text: fmt(piece ? x.slope * 100 : x.slope, 3) + "%" }), el("td", { class: "hxup", text: hexaFp(cg) }), el("td", { text: hexaC(ce) }), el("td", { text: hexaC(cp) })));
     });
     host.append(el("div", { class: "hxt hxscroll" }, t), el("div", { class: "snote", text: "한도가 없을 때는 이 순서대로 위에서부터 올리면 같은 비용으로 가장 많이 오릅니다. 보너스 레벨 앞의 효율이 낮은 칸은 뒤의 큰 보너스와 묶어서 한 구간으로 보았기 때문에, 한 구간 안의 칸은 한꺼번에 올리는 것이 좋습니다. 맨 아래까지 가면 모든 스킬이 30레벨입니다. 누적 열을 보고 원하는 지점까지만 올리면 됩니다." }));
