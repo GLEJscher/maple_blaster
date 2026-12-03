@@ -276,6 +276,8 @@ th.sort:hover{color:var(--ink)}
 .snote{border-left:3px solid var(--s4);padding:2px 10px;color:var(--ink2);font-size:calc(12.5px*var(--fs,1))}
 @media (max-width:520px){.tr{grid-template-columns:1fr;gap:2px}}
 .hx .hxem{font-weight:700;color:var(--ink);background:var(--accent-wash);border-radius:4px;padding:1px 5px}
+.hx .hxstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(190px*var(--fs,1)),1fr));gap:10px}
+.hx .hxst{border:1px solid var(--ring);border-radius:10px;padding:8px 12px;background:var(--accent-wash)}.hx .hxsl{font-size:calc(12px*var(--fs,1));color:var(--ink2)}.hx .hxsv{font-size:calc(19px*var(--fs,1));font-weight:700;font-variant-numeric:tabular-nums}.hx .hxss{font-size:calc(12px*var(--fs,1));color:var(--ink2)}
 .hx .hxrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .hx .hxul{margin:0;padding-left:1.3em;color:var(--ink2);font-size:calc(13px*var(--fs,1))}.hx .hxul li{margin:2px 0}
 .hx .hxprog{height:6px;border-radius:999px;background:var(--grid);overflow:hidden;flex:1 1 160px;min-width:120px}.hx .hxprog i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
@@ -1958,8 +1960,13 @@ function renderHexa(pane) {
   function buildAll() {
     const c = mkCard("모든 스킬을 30레벨까지 올리면");
     c.append(el("p", { class: "sub2", text: "한도를 정하지 않고 위 표의 스킬을 전부 30레벨까지 올렸을 때의 총 증가율과 필요한 재화입니다. 아래 조합이 이것의 어느 정도를 얻는지 비교할 때 기준이 됩니다." }));
-    const box = el("div"); c.append(box);
-    if (!allPlan().some((k) => k > 0)) box.append(el("div", { class: "snote", text: "모든 스킬이 이미 30레벨입니다." })); else planView(box, allPlan(), "");
+    const box = el("div"); 
+    if (!allPlan().some((k) => k > 0)) { c.append(box); box.append(el("div", { class: "snote", text: "모든 스킬이 이미 30레벨입니다." })); return; }
+    const A = allSum(), cur = res.base / 1e12, full = cur * (1 + A.g / 100), weak = A.g / (100 + A.g) * 100;      // 지금이 30레벨보다 낮은 정도 = 증가율을 30레벨 기준으로 거꾸로 본 값
+    const st = (l, v, sub) => el("div", { class: "hxst" }, el("div", { class: "hxsl", text: l }), el("div", { class: "hxsv", text: v }), sub ? el("div", { class: "hxss", text: sub }) : null);
+    c.append(el("div", { class: "hxstats" }, st("지금 총 데미지", hexaC(+cur.toFixed(1)) + "조", "지금 스킬 레벨 기준"), st("모두 30레벨일 때", hexaC(+full.toFixed(1)) + "조", "지금보다 " + hexaFp(A.g)),
+      st("30레벨보다 지금이 약한 정도", fmt(weak, 2) + "% 낮음", "지금은 30레벨일 때의 " + fmt(100 - weak, 2) + "%")), box);
+    planView(box, allPlan(), "");
   }
   /* 계획(스킬별 올릴 칸) 표 + 실제 시뮬레이션 확인 */
   function planView(host, pl, lead, cmp) {
@@ -2021,7 +2028,7 @@ function renderHexa(pane) {
       t.append(el("tr", {}, el("td", { text: String(i + 1) }), el("td", { class: "hxl" }, x.s.name, el("span", { class: "hxcore", text: HEXA_CORE[x.s.core] })), el("td", { text: (x.s.lvl + x.from) + " → " + (x.s.lvl + x.to) }), el("td", { class: "hxup", text: hexaFp(x.gain) }),
         el("td", { text: hexaC(e) }), el("td", { text: hexaC(p) }), el("td", { text: fmt(piece ? x.slope * 100 : x.slope, 3) + "%" }), el("td", { class: "hxup", text: hexaFp(cg) }), el("td", { text: hexaC(ce) }), el("td", { text: hexaC(cp) })));
     });
-    host.append(el("div", { class: "hxt hxscroll" }, t), el("div", { class: "snote", text: "한도가 없을 때는 이 순서대로 위에서부터 올리면 같은 비용으로 가장 많이 오릅니다. 보너스 레벨 앞의 효율이 낮은 칸은 뒤의 큰 보너스와 묶어서 한 구간으로 보았기 때문에, 한 구간 안의 칸은 한꺼번에 올리는 것이 좋습니다. 맨 아래까지 가면 모든 스킬이 30레벨입니다. 누적 열을 보고 원하는 지점까지만 올리면 됩니다." }));
+    host.append(el("div", { class: "hxt hxscroll" }, t), el("div", { class: "snote", text: "한도가 없을 때는 이 순서대로 위에서부터 올리면 같은 비용으로 가장 많이 오릅니다. 보너스 레벨 앞의 효율이 낮은 칸은 뒤의 큰 보너스와 묶어서 한 구간으로 보았기 때문에, 한 구간 안의 칸은 한꺼번에 올리는 것이 좋습니다. 맨 아래까지 가면 모든 스킬이 30레벨입니다. 누적 열을 보고 원하는 지점까지만 올리면 됩니다. 다만 순서표를 중간에서 끊은 것은 같은 한도로 구한 최적 조합과 다를 수 있습니다(큰 구간은 쪼개 쓸 수 없고 남는 비용도 생기기 때문입니다). 정확한 한도의 조합은 한도를 직접 입력해서 구하세요." }));
   }
   /* 3) 비용 대비 곡선 */
   let curveBox;
