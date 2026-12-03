@@ -2028,7 +2028,7 @@ function renderHexa(pane) {
       t.append(el("tr", {}, el("td", { text: String(i + 1) }), el("td", { class: "hxl" }, x.s.name, el("span", { class: "hxcore", text: HEXA_CORE[x.s.core] })), el("td", { text: (x.s.lvl + x.from) + " → " + (x.s.lvl + x.to) }), el("td", { class: "hxup", text: hexaFp(x.gain) }),
         el("td", { text: hexaC(e) }), el("td", { text: hexaC(p) }), el("td", { text: fmt(piece ? x.slope * 100 : x.slope, 3) + "%" }), el("td", { class: "hxup", text: hexaFp(cg) }), el("td", { text: hexaC(ce) }), el("td", { text: hexaC(cp) })));
     });
-    host.append(el("div", { class: "hxt hxscroll" }, t), el("div", { class: "snote", text: "한도가 없을 때는 이 순서대로 위에서부터 올리면 같은 비용으로 가장 많이 오릅니다. 보너스 레벨 앞의 효율이 낮은 칸은 뒤의 큰 보너스와 묶어서 한 구간으로 보았기 때문에, 한 구간 안의 칸은 한꺼번에 올리는 것이 좋습니다. 맨 아래까지 가면 모든 스킬이 30레벨입니다. 누적 열을 보고 원하는 지점까지만 올리면 됩니다. 다만 순서표를 중간에서 끊은 것은 같은 한도로 구한 최적 조합과 다를 수 있습니다(큰 구간은 쪼개 쓸 수 없고 남는 비용도 생기기 때문입니다). 정확한 한도의 조합은 한도를 직접 입력해서 구하세요." }));
+    host.append(el("div", { class: "hxt hxscroll" }, t), el("div", { class: "snote", text: "조각(또는 에르다) 1개당 증가율이 높은 구간부터 차례로 나열한 표입니다. 재화를 모으는 대로 위에서부터 쓰면 그때까지 쓴 재화 대비 증가율이 높습니다. 보너스 레벨 앞의 효율이 낮은 칸은 뒤의 큰 보너스와 묶어서 한 구간으로 보았기 때문에, 한 구간 안의 칸은 한꺼번에 올리는 것이 좋습니다. 맨 아래까지 가면 모든 스킬이 30레벨입니다. 누적 열을 보고 원하는 지점까지만 올리면 됩니다. 다만 순서표를 중간에서 끊은 것은 같은 한도로 구한 최적 조합과 다를 수 있습니다(큰 구간은 쪼개 쓸 수 없고 남는 비용도 생기기 때문입니다). 정확한 한도의 조합은 한도를 직접 입력해서 구하세요." }));
   }
   /* 3) 비용 대비 곡선 */
   let curveBox;
