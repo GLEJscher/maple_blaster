@@ -287,6 +287,7 @@ th.sort:hover{color:var(--ink)}
 .hx .hxt{overflow-x:auto}.hx .hxscroll{max-height:520px;overflow:auto}.hx table{border-collapse:collapse;width:100%;font-size:calc(13px*var(--fs,1))}
 .hx th,.hx td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap;font-variant-numeric:tabular-nums}.hx th:first-child,.hx td:first-child{text-align:left}.hx th{color:var(--ink2);font-weight:600;font-size:calc(12px*var(--fs,1))}
 .hx th.hxl,.hx td.hxl{text-align:left}
+.hx img.ico{image-rendering:auto;width:calc(26px*var(--fs,1));height:calc(26px*var(--fs,1));vertical-align:middle;margin-right:8px;border-radius:5px}
 .hx .hxcore{color:var(--muted);font-size:calc(11.5px*var(--fs,1));margin-left:6px}.hx .hxup{color:var(--s1);font-weight:700}.hx .hxmute{color:var(--muted);text-align:left}
 .hx .hxeb{display:inline-block;height:9px;border-radius:3px;background:var(--s1);vertical-align:middle;margin-right:6px}
 .hx tr.hxtot td{font-weight:700;border-top:2px solid var(--ring)}
@@ -1948,9 +1949,9 @@ function renderHexa(pane) {
     const eff = (r) => (piece ? r.g / r.p * 100 : r.g / r.e);
     rows.sort((a, b) => eff(b) - eff(a)); const mx = Math.max(...rows.map(eff), 1e-9);
     const t = el("table", {}, el("tr", {}, ...["스킬", "지금 → 다음", "증가율", "에르다", "조각", piece ? "조각 100개당" : "에르다 1개당"].map((h) => el("th", { text: h }))));
-    for (const r of rows) t.append(el("tr", {}, el("td", {}, r.s.name, el("span", { class: "hxcore", text: HEXA_CORE[r.s.core] })), el("td", { text: r.s.lvl + " → " + (r.s.lvl + 1) }), el("td", { class: "hxup", text: hexaFp(r.g) }),
+    for (const r of rows) t.append(el("tr", {}, el("td", {}, iconImg(r.s.var), r.s.name, el("span", { class: "hxcore", text: HEXA_CORE[r.s.core] })), el("td", { text: r.s.lvl + " → " + (r.s.lvl + 1) }), el("td", { class: "hxup", text: hexaFp(r.g) }),
       el("td", { text: String(r.e) }), el("td", { text: String(r.p) }), el("td", {}, el("span", { class: "hxeb", style: "width:" + (eff(r) / mx * 60) + "px" }), fmt(eff(r), 3) + "%")));
-    for (const s of K.filter((x) => x.gain.length <= 1)) t.append(el("tr", {}, el("td", {}, s.name, el("span", { class: "hxcore", text: HEXA_CORE[s.core] })), el("td", { text: s.lvl + " (최대)" }), el("td", { colspan: "4", class: "hxmute", text: "더 올릴 수 없습니다" })));
+    for (const s of K.filter((x) => x.gain.length <= 1)) t.append(el("tr", {}, el("td", {}, iconImg(s.var), s.name, el("span", { class: "hxcore", text: HEXA_CORE[s.core] })), el("td", { text: s.lvl + " (최대)" }), el("td", { colspan: "4", class: "hxmute", text: "더 올릴 수 없습니다" })));
     c.append(el("div", { class: "hxt" }, t), el("div", { class: "snote", text: "효율은 칸마다 크게 달라서, 지금 한 칸이 좋아 보여도 몇 칸 뒤의 큰 보너스 구간까지 같이 봐야 정확합니다. 그래서 아래 '예산으로 최적 조합 찾기'가 여러 칸을 한꺼번에 비교합니다." }));
   }
 
@@ -1975,7 +1976,7 @@ function renderHexa(pane) {
     if (!rows.length) { host.append(el("div", { class: "snote", text: "이 한도로는 올릴 수 있는 칸이 없습니다." })); return; }
     const g = hexaSum(K, pl, "gain"), p = hexaSum(K, pl, "piece"), e = hexaSum(K, pl, "erda");
     const t = el("table", {}, el("tr", {}, ...["스킬", "레벨", "올릴 칸", "증가율", "에르다", "조각"].map((h) => el("th", { text: h }))));
-    for (const r of rows) t.append(el("tr", {}, el("td", {}, r.s.name, el("span", { class: "hxcore", text: HEXA_CORE[r.s.core] })), el("td", {}, r.s.lvl + " → ", el("b", { text: String(r.s.lvl + r.k) })), el("td", { text: "+" + r.k }),
+    for (const r of rows) t.append(el("tr", {}, el("td", {}, iconImg(r.s.var), r.s.name, el("span", { class: "hxcore", text: HEXA_CORE[r.s.core] })), el("td", {}, r.s.lvl + " → ", el("b", { text: String(r.s.lvl + r.k) })), el("td", { text: "+" + r.k }),
       el("td", { class: "hxup", text: hexaFp(r.s.gain[r.k]) }), el("td", { text: hexaC(r.s.erda[r.k]) }), el("td", { text: hexaC(r.s.piece[r.k]) })));
     t.append(el("tr", { class: "hxtot" }, el("td", { text: "합계" }), el("td"), el("td", { text: "+" + rows.reduce((a, r) => a + r.k, 0) }), el("td", { class: "hxup", text: hexaFp(g) }), el("td", { text: hexaC(e) }), el("td", { text: hexaC(p) })));
     const ver = el("div", { class: "snote" });
@@ -2025,7 +2026,7 @@ function renderHexa(pane) {
     let cg = 0, cp = 0, ce = 0;
     segs.forEach((x, i) => {
       const p = piece ? x.cost : x.other, e = piece ? x.other : x.cost; cg += x.gain; cp += p; ce += e;
-      t.append(el("tr", {}, el("td", { text: String(i + 1) }), el("td", { class: "hxl" }, x.s.name, el("span", { class: "hxcore", text: HEXA_CORE[x.s.core] })), el("td", { text: (x.s.lvl + x.from) + " → " + (x.s.lvl + x.to) }), el("td", { class: "hxup", text: hexaFp(x.gain) }),
+      t.append(el("tr", {}, el("td", { text: String(i + 1) }), el("td", { class: "hxl" }, iconImg(x.s.var), x.s.name, el("span", { class: "hxcore", text: HEXA_CORE[x.s.core] })), el("td", { text: (x.s.lvl + x.from) + " → " + (x.s.lvl + x.to) }), el("td", { class: "hxup", text: hexaFp(x.gain) }),
         el("td", { text: hexaC(e) }), el("td", { text: hexaC(p) }), el("td", { text: fmt(piece ? x.slope * 100 : x.slope, 3) + "%" }), el("td", { class: "hxup", text: hexaFp(cg) }), el("td", { text: hexaC(ce) }), el("td", { text: hexaC(cp) })));
     });
     host.append(el("div", { class: "hxt hxscroll" }, t), el("div", { class: "snote", text: "조각(또는 에르다) 1개당 증가율이 높은 구간부터 차례로 나열한 표입니다. 재화를 모으는 대로 위에서부터 쓰면 그때까지 쓴 재화 대비 증가율이 높습니다. 보너스 레벨 앞의 효율이 낮은 칸은 뒤의 큰 보너스와 묶어서 한 구간으로 보았기 때문에, 한 구간 안의 칸은 한꺼번에 올리는 것이 좋습니다. 맨 아래까지 가면 모든 스킬이 30레벨입니다. 누적 열을 보고 원하는 지점까지만 올리면 됩니다. 다만 순서표를 중간에서 끊은 것은 같은 한도로 구한 최적 조합과 다를 수 있습니다(큰 구간은 쪼개 쓸 수 없고 남는 비용도 생기기 때문입니다). 정확한 한도의 조합은 한도를 직접 입력해서 구하세요." }));
