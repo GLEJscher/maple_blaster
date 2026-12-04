@@ -1826,7 +1826,7 @@ function senseLine(parent, L, fmtX, ymode) {
 const HEXA_HAMMER = "해머+리볼빙 캐논 마스터리";
 const HEXA_CORE = { 스킬: "스킬 코어", "3rd": "3rd 스킬 코어", 마스터리: "마스터리 코어", 강화: "강화 코어", 공용: "공용 코어", 직업군: "직업군 공용 코어" };
 S.hexaIn = (() => { const v = store.get("blaster-dpm:hexa-in"); return { P: "3000", E: "", G: "3", ob: "piece", cb: "piece", gb: "piece", rb: "piece", ...(v && typeof v === "object" ? v : {}) }; })();
-const hexaKey = () => { const o = { ...overrides() }; for (const k of ["SIM_TIME", "t_0", "t_n", "DOPING_ON", "ASCENT_DOPING_ON", "NOBLE_CRIT", "NOBLE_DAMAGE", "NOBLE_BOSS", "NOBLE_IGNORE"]) delete o[k]; return canon({ o, ex: extraClean() }); };
+const hexaKey = () => { const o = { ...overrides() }; for (const k of ["SIM_TIME", "t_0", "t_n", "DOPING_ON", "ASCENT_DOPING_ON", "NOBLE_CRIT", "NOBLE_DAMAGE", "NOBLE_BOSS", "NOBLE_IGNORE", "ASCENT_USES", "BIG_COUNT", "MINI_COUNT"]) delete o[k]; return canon({ o, ex: extraClean() }); };
 const hexaFp = (x) => (x >= 0 ? "+" : "") + x.toFixed(3) + "%";
 const hexaC = (n) => n.toLocaleString("ko-KR");
 
@@ -1857,7 +1857,7 @@ async function runHexa(ui) {
       const r = run({ [ham.var]: ham.lvl + k }); st.done++; await tick();
       gains[ham.name].push((r.total / base - 1) * 100);
     }
-    st.res = { key, o0, ex0, base, ms: performance.now() - t0, runs: st.done, skills: info.map((s) => ({ ...s, gain: gains[s.name] })) };
+    st.res = { key, o0, ex0, base, bursts: r0.bursts, ms: performance.now() - t0, runs: st.done, skills: info.map((s) => ({ ...s, gain: gains[s.name] })) };
   } catch (e) { if (!(e && e.message === "cancel")) { st.error = String((e && e.message) || e); console.error(e); } }
   st.running = false; ui.done();
 }
@@ -1919,7 +1919,7 @@ function renderHexa(pane) {
   const bar = el("i"), prog = el("div", { class: "hxprog", "aria-hidden": "true" }, bar), msg = el("span", { class: "fnote", role: "status", "aria-live": "polite" });
   card.append(el("div", { class: "hxrow" }, runB, cancelB, prog), msg);
   const out = el("div", { class: "hx hxout" }); pane.append(card, out);
-  const baseText = () => { const r = S.hexa && S.hexa.res; baseLi.textContent = "그 밖의 입력(스탯창 스펙, 스킬 레벨, 링크, 시드링, 극딜 순서, 어센트 사용 횟수 등)은 입력 탭 값 그대로입니다." + (r ? " 총 데미지 기준값은 " + hexaC(+(r.base / 1e12).toFixed(1)) + "조입니다." : ""); };
+  const baseText = () => { const r = S.hexa && S.hexa.res; baseLi.textContent = "그 밖의 입력(스탯창 스펙, 스킬 레벨, 링크, 시드링, 극딜 순서 등)은 입력 탭 값 그대로이고, 어센트는 항상 3회, 준극딜은 항상 11회로 고정합니다. 극딜은 1200초 안에 시작하는 만큼 씁니다." + (r ? " 이번 계산은 극딜 " + r.bursts.big + "회, 준극딜 " + r.bursts.mini + "회, 어센트 " + r.bursts.ascent + "회이고, 총 데미지 기준값은 " + hexaC(+(r.base / 1e12).toFixed(1)) + "조입니다." : ""); };
   const ui = { progress: (d, N) => { bar.style.width = (d / N * 100) + "%"; msg.textContent = "계산 중 " + d + " / " + N; },
     done: () => { runB.disabled = false; cancelB.disabled = true; if (S.hexa && S.hexa.error) msg.textContent = "계산하지 못했습니다: " + S.hexa.error; else if (S.hexa && S.hexa.cancel) msg.textContent = "취소했습니다"; refresh(); } };
   runB.addEventListener("click", () => { runB.disabled = true; cancelB.disabled = false; bar.style.width = "0"; msg.textContent = "준비 중"; S.hexa = null; refresh(); runHexa(ui); });

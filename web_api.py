@@ -730,7 +730,8 @@ for _c, _t in _HEXA_TOTAL.items():
 
 
 def hexa_basis(overrides):
-    """헥사 스킬 효율의 계산 기준: 시뮬레이션 1200초 + 방무 노블을 뺀 풀도핑. 나머지는 입력 그대로."""
+    """헥사 스킬 효율의 계산 기준: 시뮬레이션 1200초 + 방무 노블을 뺀 풀도핑 + 어센트 3회 + 준극딜 11회. 나머지는 입력 그대로.
+    극딜 횟수는 제한하지 않고 1200초 안에 시작하는 만큼 쓴다(입력 탭의 극딜/준극딜 횟수 제한은 이 계산에 쓰지 않는다)."""
     d = dict(overrides)
     base = _default_ns()
     dop = {k: False for k in base["DOPING_ON"]}
@@ -738,7 +739,7 @@ def hexa_basis(overrides):
         dop[k] = True                                       # 택1 항목은 가장 강한 쪽 (고급 무기 제련, 챔피언의 가호 5단계)
     d["DOPING_ON"] = dop
     d["ASCENT_DOPING_ON"] = {k: True for k in base["ASCENT_DOPING_ON"]}      # 붕어빵은 30분짜리를 쓴다 (15분짜리와 택1)
-    d.update(SIM_TIME=1200, NOBLE_CRIT=30, NOBLE_DAMAGE=30, NOBLE_BOSS=30)
+    d.update(SIM_TIME=1200, NOBLE_CRIT=30, NOBLE_DAMAGE=30, NOBLE_BOSS=30, ASCENT_USES=3, MINI_COUNT=11, BIG_COUNT=None)
     return d
 
 
@@ -766,7 +767,16 @@ def hexa_run(overrides_json="{}", extra_json="{}", levels_json="{}"):
     for _, s, d in state.log:
         per[s] = per.get(s, 0.0) + d
     cand = {name: sum(per.get(a, 0.0) for a in own) for name, _, _, own in HEXA_SKILLS}
-    return json.dumps({"total": sum(per.values()), "cand": cand}, ensure_ascii=False)
+    tr = state.trace
+    big = mini = 0
+    for i, (t, n) in enumerate(tr):
+        if n == "인팬트리":              # 인팬트리 뒤에 벙커 버스터가 든 버프 묶음이 오면 극딜, 아니면 준극딜
+            if any("벙커 버스터" in n2 for _, n2 in tr[i + 1:i + 4]):
+                big += 1
+            else:
+                mini += 1
+    ascent = sum(1 for _, n in tr if n == "어센트")
+    return json.dumps({"total": sum(per.values()), "cand": cand, "bursts": {"big": big, "mini": mini, "ascent": ascent}}, ensure_ascii=False)
 
 
 def run_sim(overrides_json="{}", extra_json="{}"):
