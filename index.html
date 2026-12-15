@@ -336,7 +336,7 @@ th.sort:hover{color:var(--ink)}
 .kx .kxgl{stroke:var(--grid);stroke-width:1}
 .kx .kxband{fill:var(--accent-wash)}.kx .kxbandlab{font:600 calc(11px*var(--fs,1)) var(--ui);fill:var(--ink2)}
 .kx .kb-skill{fill:var(--s1)}.kx .kb-duck{fill:var(--s2)}.kx .kb-etc{fill:var(--kx3)}
-.kx .kxseg2{stroke:var(--surface);stroke-width:1}.kx .kxhl{fill:var(--hover)}
+.kx .kxsep{fill:var(--surface)}.kx .kxhl{fill:var(--hover)}
 .kx .kxmins{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .kx .kxmin{border:1px solid var(--grid);border-radius:8px;padding:5px 10px;font-size:calc(12.5px*var(--fs,1));font-variant-numeric:tabular-nums}.kx .kxmin span{color:var(--ink2)}
 .kx .kxwrap{overflow-x:auto}
@@ -1952,22 +1952,33 @@ function renderKeys(pane, r) {
     ev.forEach((e) => { const bi = Math.min(nb - 1, Math.floor(e.t / bsize)); bins[bi][kxCatOf(e.key)]++; bins[bi].n++; });
     const { max, step } = niceMax(Math.max(1, ...bins.map((b) => b.n))), ys = (v) => top + H1 - v / max * H1, unit = bsize === 60 ? "1분" : bsize + "초";
     let s = "";
-    K.maxi.forEach((w) => { s += '<rect class="kxband" x="' + xs(w[0]) + '" y="' + (top - 18) + '" width="' + (xs(w[1]) - xs(w[0])) + '" height="' + (axisY - top + 18) + '"/>'; });
+    K.maxi.forEach((w) => { s += '<rect class="kxband" rx="6" x="' + xs(w[0]) + '" y="' + (top - 18) + '" width="' + (xs(w[1]) - xs(w[0])) + '" height="' + (axisY - top + 18) + '"/>'; });
     K.maxi.forEach((w, i) => { if (!narrow || i === 0) s += '<text class="kxbandlab" x="' + (xs(w[0]) + 4) + '" y="' + (top - 6) + '">극딜</text>'; });
     for (let v = 0; v <= max; v += step) s += '<line class="kxgl" x1="' + L + '" x2="' + (W - R) + '" y1="' + ys(v) + '" y2="' + ys(v) + '"/><text class="kxax" x="' + (L - 6) + '" y="' + (ys(v) + 4) + '" text-anchor="end">' + v + "</text>";
     s += '<text class="kxax" x="' + (L - 6) + '" y="' + (top - Math.round(16 * fs)) + '" text-anchor="end">키/' + unit + "</text>";
     bins.forEach((b, i) => {
       const a = i * bsize, e2 = Math.min(K.sim, a + bsize), x0 = xs(a), w0 = xs(e2) - x0, gp = bsize === 1 ? 0.4 : bsize === 60 ? 6 : 1.5, bw = Math.max(1, w0 - gp), x = x0 + (w0 - bw) / 2; let acc = 0;
-      KX_CATS.forEach((c) => { const v = b[c]; if (!v) return; const y1 = ys(acc + v), y0 = ys(acc); s += '<rect class="kb-' + c + (bsize > 1 && bw >= 4 ? " kxseg2" : "") + '" x="' + x.toFixed(2) + '" y="' + y1.toFixed(2) + '" width="' + bw.toFixed(2) + '" height="' + Math.max(0.5, y0 - y1).toFixed(2) + '"/>'; acc += v; });
+      // 쌓은 막대 하나를 통째로 윗모서리가 둥근 모양으로 잘라서 보여 준다 (다른 그래프의 막대와 같은 느낌). 칸 사이에는 얇은 구분선만 넣는다
+      const total = KX_CATS.reduce((q, c) => q + b[c], 0); if (!total) return;
+      const yTop = ys(total), hAll = Math.max(0.5, ys(0) - yTop), rr = bw >= 4 ? Math.min(Math.max(4, Math.min(10, bw * 0.12)), bw / 2, hAll) : 0;
+      let seg = "", sep = "";
+      KX_CATS.forEach((c) => { const v = b[c]; if (!v) return; const y1 = ys(acc + v), y0 = ys(acc);
+        seg += '<rect class="kb-' + c + '" x="' + x.toFixed(2) + '" y="' + y1.toFixed(2) + '" width="' + bw.toFixed(2) + '" height="' + Math.max(0.5, y0 - y1).toFixed(2) + '"/>';
+        if (acc > 0 && bw >= 4) sep += '<rect class="kxsep" x="' + x.toFixed(2) + '" y="' + (y0 - 0.5).toFixed(2) + '" width="' + bw.toFixed(2) + '" height="1"/>';
+        acc += v; });
+      if (rr > 0.4) {
+        const cid = "kxc" + i;
+        s += '<clipPath id="' + cid + '"><path d="M' + x.toFixed(2) + "," + (yTop + hAll).toFixed(2) + "V" + (yTop + rr).toFixed(2) + "Q" + x.toFixed(2) + "," + yTop.toFixed(2) + " " + (x + rr).toFixed(2) + "," + yTop.toFixed(2) + "H" + (x + bw - rr).toFixed(2) + "Q" + (x + bw).toFixed(2) + "," + yTop.toFixed(2) + " " + (x + bw).toFixed(2) + "," + (yTop + rr).toFixed(2) + "V" + (yTop + hAll).toFixed(2) + 'Z"/></clipPath><g clip-path="url(#' + cid + ')">' + seg + sep + "</g>";
+      } else s += seg;
     });
     lanes.forEach((k, i) => {
       const y = lanesTop + i * laneH; let nm = keyName(k, macros); if (narrow && nm.length > 8) nm = nm.slice(0, 7) + "…";
       s += '<line class="kxgl" x1="' + L + '" x2="' + (W - R) + '" y1="' + (y + laneH - 0.5) + '" y2="' + (y + laneH - 0.5) + '"/><text class="kxlab" x="' + (L - 6) + '" y="' + (y + laneH - 5) + '" text-anchor="end"><title>' + keyName(k, macros) + "</title>" + nm + "</text>";
     });
-    ev.forEach((e) => { const i = lanes.indexOf(e.key); if (i < 0) return; const y = lanesTop + i * laneH; s += '<rect class="kb-' + kxCatOf(e.key) + '" x="' + (xs(e.t) - 0.7).toFixed(2) + '" y="' + (y + 2) + '" width="1.4" height="' + (laneH - 5) + '"/>'; });
+    ev.forEach((e) => { const i = lanes.indexOf(e.key); if (i < 0) return; const y = lanesTop + i * laneH; s += '<rect class="kb-' + kxCatOf(e.key) + '" x="' + (xs(e.t) - 0.7).toFixed(2) + '" y="' + (y + 2) + '" width="1.4" height="' + (laneH - 5) + '" rx="0.7"/>'; });
     const tickStep = [10, 30, 60, 120, 300, 600].find((q) => plotW / (K.sim / q) >= 58 * fs) || 600;
     for (let t = 0; t <= K.sim; t += tickStep) s += '<text class="kxax" x="' + xs(t) + '" y="' + (axisY + Math.round(14 * fs)) + '" text-anchor="middle">' + t + '초</text><line class="kxgl" x1="' + xs(t) + '" x2="' + xs(t) + '" y1="' + axisY + '" y2="' + (axisY + 3) + '"/>';
-    s += '<rect class="kxhl" x="0" y="' + top + '" width="0" height="' + (axisY - top) + '" style="display:none"/><rect class="kxhit" x="' + L + '" y="' + (top - 18) + '" width="' + plotW + '" height="' + (axisY - top + 18) + '" fill="transparent"/>';
+    s += '<rect class="kxhl" rx="4" x="0" y="' + top + '" width="0" height="' + (axisY - top) + '" style="display:none"/><rect class="kxhit" x="' + L + '" y="' + (top - 18) + '" width="' + plotW + '" height="' + (axisY - top + 18) + '" fill="transparent"/>';
     chartHost.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="시간대별 키 입력 수 막대 그래프와 키별 입력 시각">' + s + "</svg>";
     const hit = chartHost.querySelector(".kxhit"), hl = chartHost.querySelector(".kxhl");
     hit.addEventListener("pointermove", (e) => {
