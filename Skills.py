@@ -275,6 +275,12 @@ NOBLE_CRIT = 0         # 크게 한방: 크리티컬 데미지 %
 NOBLE_DAMAGE = 0       # 길드의 이름으로: 데미지 %
 NOBLE_BOSS = 0         # 보스 킬링 머신: 보스 데미지 %
 NOBLE_IGNORE = 0       # 방어력은 숫자일 뿐: 방어율 무시 %
+# 노블레스 스킬이 액티브에서 패시브로 바뀐 업데이트(2026-12-17) 이후에는 NOBLE_PASSIVE = True로 바꾼다 (이 한 줄만 바꾸면 된다).
+#  True : 노블이 항상 적용되어 스탯창(base_spec)에 이미 들어 있다. base_spec에는 노블이 들어간 스탯창을 그대로 입력하고, 노블은 버프로 따로 켜지 않는다(DOPING_ON의 노블 항목은 쓰지 않음).
+#         노블은 어센트에 적용되지 않으므로 어센트 계산용 스펙(ascent_spec)에서 노블 스탯(NOBLE_*)만큼 뺀다. NOBLE_*는 스탯창에 들어 있는 노블 레벨(효과 %)을 적는다.
+#  False: 업데이트 이전 방식. 노블을 DOPING_ON에서 액티브 버프(지속 시간 = 레벨 분)로 켜고, base_spec에는 노블을 뺀 스탯창을 입력한다.
+NOBLE_PASSIVE = False
+noble_stats = CharaInfo(critDamage=NOBLE_CRIT, damage=NOBLE_DAMAGE, bossDamage=NOBLE_BOSS, armorIgnore=NOBLE_IGNORE)      # 노블 4개의 스탯 합
 
 # 시드링 ON/OFF (True면 사용). run_bunker_maxi(conti_on=..., restraint_on=...)로 그때그때 바꿀 수도 있다
 SEED_CONTI = True        # 컨티뉴어스 링: 상시 적용 (이전 시뮬레이션은 base_spec에 컨티가 더해져 있어 ON과 같은 값이었다)
@@ -791,7 +797,7 @@ adv_weapon_refine_buff = BuffSkill(name="고급 무기 제련", duration=2400, c
 champion_buffs = {"챔피언의 가호 %d단계" % n: BuffSkill(name="챔피언의 가호 %d단계" % n, duration=1800, cooldown=0, cooldown_applies=False,
                                                   effect=CharaInfo(mainStat=10*n, subStat=10*n, attack=5*n, bossDamage=2*n, armorIgnore=2*n, critDamage=0.5*n))
                   for n in range(1, 6)}
-DOPING_BUFFS = {**{b.name: b for b in noble_buff}, "영메": hero_echo_buff, "세이람": seiram_buff, "콜렉터": collector_buff, "붕어빵(15분)": bungeoppang_buff,
+DOPING_BUFFS = {**({} if NOBLE_PASSIVE else {b.name: b for b in noble_buff}), "영메": hero_echo_buff, "세이람": seiram_buff, "콜렉터": collector_buff, "붕어빵(15분)": bungeoppang_buff,
                 "무기 제련": weapon_refine_buff, "고급 무기 제련": adv_weapon_refine_buff, **champion_buffs}
 
 # 링크 스킬 중 스펙에 더하는 부분: 스탯창에 반영된 링크는 OFF일 때만 LINK_LVL 레벨 효과를 빼고(ON이면 그대로), 반영되지 않은 링크는 ON일 때 효과를 더한다
@@ -928,7 +934,7 @@ vanguard_impact_s = AttackSkill(name="뱅가드 임팩트",
                                 base_pct=393, pct_per_level=88, skill_level=VANGUARD_LVL, hit_count=12,
                                 bonus=ascent_bonus, tags=("ascent",))
 # 어센트 계산용 스펙: 링크 스킬 효과(스탯창에 반영된 5개 포함), 상추뎀, ASCENT_EXCLUDE(모자/반지/오라웨폰/쓸샾/쓸컴뱃)와 사용 중인 시드링 스탯을 뺀다. 버프(액티브 스킬 사용 효과)도 받지 않는다(calc_damage)
-ascent_spec = build_link_spec(base_spec_no_link, {n: False for n in LINK_ON}) - abnormal_status_damage - ASCENT_EXCLUDE - seed_ring_total(SEED_CONTI, SEED_RESTRAINT) - ASCENT_EXCLUDE_EXTRA
+ascent_spec = build_link_spec(base_spec_no_link, {n: False for n in LINK_ON}) - abnormal_status_damage - ASCENT_EXCLUDE - seed_ring_total(SEED_CONTI, SEED_RESTRAINT) - ASCENT_EXCLUDE_EXTRA - (noble_stats if NOBLE_PASSIVE else CharaInfo())      # 패시브 노블은 스탯창에 들어 있지만 어센트에는 적용되지 않는다
 ascent_spec = ascent_spec + CharaInfo(attribResist=100 - ascent_spec.attribResist)      # 어센트는 몬스터의 속성 반감을 무시한다(속성 내성 무시 100% -> 속성 보정 1.0)
 # 컷신 길이 2820ms, 보스 전투에서 3회 사용 가능, 재사용 대기시간 없음
 # 충격 14번 + 에너지의 잔재 12번이 ASCENT_TICKS번에 걸쳐 컷신(ASCENT_DELAY) 동안 균등하게 들어간다 (k번째 타이밍 = ASCENT_DELAY * k / ASCENT_TICKS)

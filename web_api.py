@@ -27,6 +27,7 @@ _BANNER_TAIL = "아래부터 코드 수정 및 추가 가능"
 # ---------------------------------------------------------------------------------------------
 # 화면에 보여 주지 않는 변수 (게임에서 정해진 값이라 사용자가 바꿀 이유가 없다). 값은 Skills.py의 값을 그대로 쓴다
 HIDDEN = {
+    "NOBLE_PASSIVE",          # 노블 패시브 여부는 Skills.py의 값 하나로만 정한다 (화면에서 바꾸지 않는다)
     "BREAKER_GAP", "BREAKER_INTERVAL", "BREAKER_HITS", "VULKAN_GAP", "VULKAN_HOLD", "VULKAN_HITS",
     "INFANTRY_PRE", "INFANTRY_INTERVAL", "INFANTRY_HITS", "AURA_COOLDOWN", "AURA_EXCLUDE", "COMBAT_START",
     "BULLET_RELOAD", "BULLET_EMPTY_SKILLS", "PILE", "CDR_EXEMPT", "KAIN_HITS_PER_PREP", "KAIN_PREP_NEED",
@@ -730,6 +731,13 @@ for _c, _t in _HEXA_TOTAL.items():
     assert (sum(e for e, _ in HEXA_COST[_c]), sum(p for _, p in HEXA_COST[_c])) == _t, f"헥사 강화 비용표 {_c} 코어 합계가 맞지 않음"
 
 
+def _spec_dict(name, overrides):
+    """스탯 입력칸(base_spec 등)의 값: 입력으로 바꾼 값이 있으면 그것, 없으면 Skills.py 위쪽에 적힌 기본값."""
+    if isinstance(overrides.get(name), dict):
+        return dict(overrides[name])
+    return dict(next(i["value"] for i in parse_inputs() if i["name"] == name))
+
+
 def hexa_basis(overrides):
     """헥사 스킬 효율의 계산 기준: 시뮬레이션 1200초 + 방무 노블을 뺀 풀도핑 + 어센트 3회 + 준극딜 11회. 나머지는 입력 그대로.
     극딜 횟수(BIG_COUNT)는 호출하는 쪽이 정해서 넘긴다(화면에서 11회/12회 선택). 입력 탭의 값은 쓰지 않는다."""
@@ -740,7 +748,15 @@ def hexa_basis(overrides):
         dop[k] = True                                       # 택1 항목은 가장 강한 쪽 (고급 무기 제련, 챔피언의 가호 5단계)
     d["DOPING_ON"] = dop
     d["ASCENT_DOPING_ON"] = {k: True for k in base["ASCENT_DOPING_ON"]}      # 붕어빵은 30분짜리를 쓴다 (15분짜리와 택1)
-    d.update(SIM_TIME=HEXA_TIME, NOBLE_CRIT=30, NOBLE_DAMAGE=30, NOBLE_BOSS=30, ASCENT_USES=3, MINI_COUNT=11)
+    d.update(SIM_TIME=HEXA_TIME, NOBLE_CRIT=30, NOBLE_DAMAGE=30, NOBLE_BOSS=30, NOBLE_IGNORE=0, ASCENT_USES=3, MINI_COUNT=11)
+    if overrides.get("NOBLE_PASSIVE", base["NOBLE_PASSIVE"]):
+        # 노블이 패시브가 된 뒤에는 입력한 스탯창에 사용자의 노블 효과가 이미 들어 있다. 그 효과를 빼고 기준의 노블(3종 30%, 방무 노블 제외)을 더한다
+        CI = base["CharaInfo"]
+        spec = _spec_dict("base_spec", overrides)
+        mine = CI(critDamage=overrides.get("NOBLE_CRIT", base["NOBLE_CRIT"]), damage=overrides.get("NOBLE_DAMAGE", base["NOBLE_DAMAGE"]),
+                  bossDamage=overrides.get("NOBLE_BOSS", base["NOBLE_BOSS"]), armorIgnore=overrides.get("NOBLE_IGNORE", base["NOBLE_IGNORE"]))
+        adj = CI(**spec) - mine + CI(critDamage=30, damage=30, bossDamage=30)
+        d["base_spec"] = {k: getattr(adj, k) for k in spec}
     return d
 
 

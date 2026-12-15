@@ -278,6 +278,7 @@ th.sort:hover{color:var(--ink)}
 .hx .hxem{font-weight:700;color:var(--ink);background:var(--accent-wash);border-radius:4px;padding:1px 5px}
 .hx .hxstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(190px*var(--fs,1)),1fr));gap:10px}
 .hx .hxst{border:1px solid var(--ring);border-radius:10px;padding:8px 12px;background:var(--accent-wash)}.hx .hxsl{font-size:calc(12px*var(--fs,1));color:var(--ink2)}.hx .hxsv{font-size:calc(19px*var(--fs,1));font-weight:700;font-variant-numeric:tabular-nums}.hx .hxss{font-size:calc(12px*var(--fs,1));color:var(--ink2)}
+.dchk.dpassive{cursor:default}
 .hx .seg button:disabled{opacity:.45;cursor:not-allowed}
 .hx .hxrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .hx .hxul{margin:0;padding-left:1.3em;color:var(--ink2);font-size:calc(13px*var(--fs,1))}.hx .hxul li{margin:2px 0}
@@ -1497,16 +1498,19 @@ function buildDoping() {
     return lab;
   };
   const row = (list) => el("div", { class: "drow" }, list.map(item));
+  const NP = !!S.defaults.NOBLE_PASSIVE;        // 노블 패시브(업데이트 이후): 켜고 끄는 칸 없이 레벨만 적는다 (Skills.py의 NOBLE_PASSIVE 한 줄로 정한다)
   const nobleTile = ([key, lv, name, stat]) => {
     const it = S.byName[lv];
-    const head = it && item(["DOPING_ON", key, name, "레벨 × 2분 (예: 15레벨 = 30분)", stat + " +레벨 × 2% (예: 15레벨 = 30%)", NOBLE_ICON[lv]]);
+    const head = it && (NP ? el("div", { class: "dchk dpassive", "data-tip": stat + " +레벨 × 2% (예: 15레벨 = 30%). 패시브라 항상 적용되고 스탯창에 이미 들어 있습니다. 어센트에는 적용되지 않습니다" },
+      el("span", { class: "dico" }, iconImg(NOBLE_ICON[lv])), el("span", { class: "dn", text: name }))
+      : item(["DOPING_ON", key, name, "레벨 × 2분 (예: 15레벨 = 30분)", stat + " +레벨 × 2% (예: 15레벨 = 30%)", NOBLE_ICON[lv]]));
     if (!head) return null;
     const c = numInput("dop-" + lv, () => S.values[lv], (v) => setVal(lv, v), String(it.step || 2), { snap: it.step, min: it.min, max: it.max, int: true });
     c.input.setAttribute("aria-label", name + " 레벨 (" + stat + " %)");
     const mark = () => c.input.classList.toggle("dchanged", !same(S.values[lv], S.defaults[lv]));      // 바뀐 레벨 칸만 표시한다
     c.input.addEventListener("input", mark); c.input.addEventListener("change", mark);
     nums.push({ ...c, sync() { c.sync(); mark(); } });
-    return el("div", { class: "dnum" }, head, el("label", { class: "dlv" }, c.input, el("span", { text: "% (지속 분과 같음)" })));
+    return el("div", { class: "dnum" }, head, el("label", { class: "dlv" }, c.input, el("span", { text: NP ? "% (효과)" : "% (지속 분과 같음)" })));
   };
   const nobleRow = el("div", { class: "drow" }, DOP_NOBLES.map(nobleTile));
   function setDoping(d, k, on) {
@@ -1531,7 +1535,7 @@ function buildDoping() {
   const root = el("div", { class: "field wide dop" },
     el("div", { class: "fhead" }, el("span", { class: "fkor strong", text: "도핑" }), el("span", { class: "fname dim", text: names.join(" / ") }), el("span", { class: "fchg", text: "바꿈" }), reset),
     el("div", { class: "dsec" }, el("div", { class: "dhead", text: "어센트 미적용 도핑" }),
-      el("div", { class: "fnote", text: noteOf("DOPING_ON") }), nobleRow, el("div", { class: "fnote", text: noteOf("NOBLE_CRIT") }), DOP_ROWS_OFF.map(row)),
+      el("div", { class: "fnote", text: noteOf("DOPING_ON") }), nobleRow, el("div", { class: "fnote", text: NP ? "노블은 패시브라 항상 적용되고 스탯창에 이미 들어 있습니다. 스탯창 값에는 노블이 들어간 그대로 입력하고, 여기 레벨(효과 %, 레벨당 2%)은 어센트 계산에서 노블 효과를 빼는 데 씁니다. 어센트에는 노블이 적용되지 않습니다. 레벨은 0~30이고 2씩 오릅니다(0이면 노블 없음)." : noteOf("NOBLE_CRIT") }), DOP_ROWS_OFF.map(row)),
     el("div", { class: "dsec" }, el("div", { class: "dhead", text: "어센트 적용 도핑 (지속시간 30분 이상)" }),
       el("div", { class: "fnote", text: noteOf("ASCENT_DOPING_ON") }), DOP_ROWS_ON.map(row)));
   const ref = { root, sync, names, shared: true };
@@ -1827,7 +1831,7 @@ function senseLine(parent, L, fmtX, ymode) {
 const HEXA_HAMMER = "해머+리볼빙 캐논 마스터리";
 const HEXA_CORE = { 스킬: "스킬 코어", "3rd": "3rd 스킬 코어", 마스터리: "마스터리 코어", 강화: "강화 코어", 공용: "공용 코어", 직업군: "직업군 공용 코어" };
 S.hexaIn = (() => { const v = store.get("blaster-dpm:hexa-in"); return { P: "3000", E: "", G: "3", ob: "piece", cb: "piece", gb: "piece", rb: "piece", big: "11", ...(v && typeof v === "object" ? v : {}) }; })();
-const hexaInKey = () => { const o = { ...overrides() }; for (const k of ["SIM_TIME", "t_0", "t_n", "DOPING_ON", "ASCENT_DOPING_ON", "NOBLE_CRIT", "NOBLE_DAMAGE", "NOBLE_BOSS", "NOBLE_IGNORE", "ASCENT_USES", "BIG_COUNT", "MINI_COUNT"]) delete o[k]; return canon({ o, ex: extraClean() }); };
+const hexaInKey = () => { const o = { ...overrides() }; for (const k of ["SIM_TIME", "t_0", "t_n", "DOPING_ON", "ASCENT_DOPING_ON", ...(S.defaults.NOBLE_PASSIVE ? [] : ["NOBLE_CRIT", "NOBLE_DAMAGE", "NOBLE_BOSS", "NOBLE_IGNORE"]), "ASCENT_USES", "BIG_COUNT", "MINI_COUNT"]) delete o[k]; return canon({ o, ex: extraClean() }); };
 /* 지금 입력(쿨감 등)으로 극딜이 시작하는 시각을 구해 12극이 1200초 안에 가능한지 알아낸다 */
 function hexaProbeNow() {
   const k = hexaInKey(); if (S.hexaProbe && S.hexaProbe.key === k) return S.hexaProbe;
