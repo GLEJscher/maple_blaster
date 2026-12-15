@@ -537,6 +537,47 @@ LEVEL_VAR = {"벙커 버스터": "BUNK_BUST_LVL", "릴리즈 파일 벙커": "RP
              "뱅가드 임팩트": "VANGUARD_LVL"}
 
 
+# ---- 키 입력 수 (분석 탭): 시뮬레이션 행동 순서를 "누르는 키" 토큰으로 바꿔서 화면에 넘긴다 (데미지 계산은 건드리지 않는다) ----
+_KEY_SKILL = {"릴리즈 파일 벙커": "R", "버스트 파일 벙커": "R", "오버히트 펀치": "O", "인팬트리": "I", "버닝 브레이커": "BB",
+              "발칸 펀치": "V", "오리진": "OR", "어센트": "A", "소울 컨트랙트": "E"}
+_KEY_SKIP = {"쿨 대기", "극딜 시작 대기", "대기"}
+
+
+def _key_data(ns, state):
+    sim = float(ns["SIM_TIME"])
+    maxi = [(float(a), float(b)) for nm, a, b, c in getattr(state, "buff_log", []) if nm == "맥시마이즈 캐논" and float(b) < 1e9]
+    limit = 24
+    for v in ns.values():
+        if isinstance(v, ns["BuffSkill"]) and v.name == "맥시마이즈 캐논":
+            limit = int((getattr(v, "use_limits", None) or {}).get("해머 스매시", limit))
+    acts = [(float(t), str(n)) for t, n in getattr(state, "trace", []) if str(n) not in _KEY_SKIP]
+    toks, runs, used = [], [], {}
+    for ai, (t, n) in enumerate(acts):
+        nxt = acts[ai + 1][0] if ai + 1 < len(acts) else min(sim, t + 0.5)
+        wi = next((i for i, (a, b) in enumerate(maxi) if a <= t < b), None)
+        if n == "매그팡":
+            for k in ("M", "D"):
+                toks.append([round(t, 3), k, 1 if (wi is not None and used.get(wi, 0) < limit) else 0])
+            runs.append([round(t, 3), round(nxt, 3), "매그팡"])
+        elif n == "해매팡":
+            for k in ("H", "M", "D"):
+                ok = wi is not None and used.get(wi, 0) < limit
+                toks.append([round(t, 3), k, 1 if ok else 0])
+                if k == "H" and wi is not None:
+                    used[wi] = used.get(wi, 0) + 1
+            if runs and runs[-1][2] == "해매팡" and runs[-1][3] == ai - 1:
+                runs[-1][1] = round(nxt, 3); runs[-1][3] = ai
+            else:
+                runs.append([round(t, 3), round(nxt, 3), "해매팡", ai])
+        else:
+            k = _KEY_SKILL.get(n, "B" if "+" in n else None)
+            if k:
+                toks.append([round(t, 3), k, 1 if (wi is not None and used.get(wi, 0) < limit) else 0])
+    return {"sim": sim, "t0": float(ns["t_0"]), "tn": float(ns["t_n"]), "hammer_limit": limit,
+            "maxi": [[round(a, 2), round(min(b, sim), 2)] for a, b in maxi if a < sim],
+            "toks": toks, "runs": [[r[0], r[1]] for r in runs]}
+
+
 def analyze(ns, state):
     log = state.log                           # (t, 스킬, 데미지)
     sim_time = float(ns["SIM_TIME"])
@@ -613,6 +654,7 @@ def analyze(ns, state):
         "total": total, "sim_time": sim_time, "window": [t0, tn],
         "per_second_total": total / sim_time if sim_time else 0,
         "skills": skills, "sec": sec, "cum": cum, "window_by_skill": win, "rotation": rotation, "buff_log": buff_log, "hits": hits,
+        "keys": _key_data(ns, state),
     }
 
 
