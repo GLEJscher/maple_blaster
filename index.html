@@ -1259,9 +1259,9 @@ function buildNexonStat() {
     } else out.append(el("div", { class: "fnote bad", text: "링크 스킬 정보를 불러오지 못해서 링크는 채우지 않습니다." }));
  if (gd || gdMsg) {
       if (nobleRows.length) {
-        const nt = el("table", {}, el("tr", {}, ...["노블 스킬", "레벨", "채울 값(효과 %, 지속 분)", "지금 입력"].map((h) => el("th", { text: h }))));
+        const nt = el("table", {}, el("tr", {}, ...["노블 스킬", "레벨", S.defaults.NOBLE_PASSIVE ? "채울 값(효과 %)" : "채울 값(효과 %, 지속 분)", "지금 입력"].map((h) => el("th", { text: h }))));
         for (const [nm, lv, v, cur] of nobleRows) nt.append(el("tr", {}, el("td", { text: nm }), el("td", { text: String(lv) }), el("td", { text: String(v) }), el("td", { class: cur !== v ? "bad" : "", text: String(cur) })));
-        out.append(el("div", { class: "fnote", text: "노블 스킬 (길드 스킬, 레벨당 2%와 2분)" }), nt);
+        out.append(el("div", { class: "fnote", text: S.defaults.NOBLE_PASSIVE ? "노블 스킬 (길드 스킬, 레벨당 2%. 패시브라 스탯창 값에 이미 들어 있습니다)" : "노블 스킬 (길드 스킬, 레벨당 2%와 2분)" }), nt);
       }
       if (gdMsg) out.append(el("div", { class: "fnote bad", text: gdMsg + ". 노블은 채우지 않습니다." }));
       for (const w of nobleWarn) out.append(el("div", { class: "fnote bad", text: w }));
@@ -1489,7 +1489,7 @@ const DOP_EXCL = [
 ];
 const MOVED_KEYS = ["무기 제련", "고급 무기 제련", ...[1, 2, 3, 4, 5].map((n) => "챔피언의 가호 " + n + "단계")];      // 예전에는 어센트 적용 도핑에 있었다 (액티브 스킬이라 어센트 미적용으로 옮김)
 const NOBLE_KEYS = ["노블(크게 한방)", "노블(길드의 이름으로)", "노블(보스 킬링 머신)", "노블(방어력은 숫자일 뿐)"];
-/* 노블: [DOPING_ON 키, 레벨 변수, 화면 이름, 효과 이름]. 스킬마다 켜고 끄고, 레벨(효과 %, 지속 분)은 칸에 적는다 */
+/* 노블: [DOPING_ON 키, 레벨 변수, 화면 이름, 효과 이름]. 액티브(NOBLE_PASSIVE=False)는 스킬마다 켜고 끄고 레벨(효과 %, 지속 분)을 칸에 적고, 패시브는 레벨(효과 %)만 적는다 */
 const DOP_NOBLES = [["노블(크게 한방)", "NOBLE_CRIT", "크게 한방", "크리티컬 데미지"], ["노블(길드의 이름으로)", "NOBLE_DAMAGE", "길드의 이름으로", "데미지"],
                     ["노블(보스 킬링 머신)", "NOBLE_BOSS", "보스 킬링 머신", "보스 데미지"], ["노블(방어력은 숫자일 뿐)", "NOBLE_IGNORE", "방어력은 숫자일 뿐", "방어율 무시"]];
 /* 칸마다 [사전 이름, 키, 화면 이름, 지속시간, 효과, 아이콘]. 지속시간과 효과는 칸에 마우스를 올리면 보인다.
@@ -1587,7 +1587,7 @@ function buildDoping() {
   const root = el("div", { class: "field wide dop" },
     el("div", { class: "fhead" }, el("span", { class: "fkor strong", text: "도핑" }), el("span", { class: "fname dim", text: names.join(" / ") }), el("span", { class: "fchg", text: "바꿈" }), reset),
     el("div", { class: "dsec" }, el("div", { class: "dhead", text: "어센트 미적용 도핑" }),
-      el("div", { class: "fnote", text: noteOf("DOPING_ON") }), nobleRow, el("div", { class: "fnote", text: NP ? "노블은 패시브라 항상 적용되고 스탯창에 이미 들어 있습니다. 스탯창 값에는 노블이 들어간 그대로 입력하고, 여기 레벨(효과 %, 레벨당 2%)은 어센트 계산에서 노블 효과를 빼는 데 씁니다. 어센트에는 노블이 적용되지 않습니다. 레벨은 0~30이고 2씩 오릅니다(0이면 노블 없음)." : noteOf("NOBLE_CRIT") }), DOP_ROWS_OFF.map(row)),
+      el("div", { class: "fnote", text: NP ? noteOf("DOPING_ON").replace("노블 스킬 4개는 각각 켜고 끌 수 있고, 레벨(효과 %와 지속 분)은 스킬마다 칸에서 정합니다. ", "노블 스킬 4개는 패시브라서 켜고 끄는 칸 없이 레벨(효과 %)만 적고, 노블만 예외로 스탯창에 이미 들어 있는 값을 그대로 입력합니다. ") : noteOf("DOPING_ON") }), nobleRow, el("div", { class: "fnote", text: NP ? "노블은 패시브라 항상 적용되고 스탯창에 이미 들어 있습니다. 스탯창 값에는 노블이 들어간 그대로 입력하고, 여기 레벨(효과 %, 레벨당 2%)은 어센트 계산에서 노블 효과를 빼는 데 씁니다. 어센트에는 노블이 적용되지 않습니다. 레벨은 0~30이고 2씩 오릅니다(0이면 노블 없음)." : noteOf("NOBLE_CRIT") }), DOP_ROWS_OFF.map(row)),
     el("div", { class: "dsec" }, el("div", { class: "dhead", text: "어센트 적용 도핑 (지속시간 30분 이상)" }),
       el("div", { class: "fnote", text: noteOf("ASCENT_DOPING_ON") }), DOP_ROWS_ON.map(row)));
   const ref = { root, sync, names, shared: true };
