@@ -1735,7 +1735,23 @@ function changedLabels(a, b) {
   for (const k of new Set([...Object.keys(a.ex), ...Object.keys(b.ex)])) if ((a.ex[k] || 0) !== (b.ex[k] || 0)) out.push("추가 스펙 " + (STAT_KOR[k] || k));
   return out;
 }
+/* 분석 화면을 그리다 오류가 나면 빈 화면으로 두지 않고 위쪽 빨간 안내에 알린다 (탭을 바꾸거나 글자 크기를 바꿀 때도 같다) */
 function renderAnalysis() {
+  try {
+    renderAnalysisRaw();
+    if (S.renderErr) { S.renderErr = false; showError(""); }
+  } catch (e) {
+    console.error(e); S.renderErr = true;
+    showError("분석 화면을 그리지 못했습니다. 입력값을 확인하거나 페이지를 새로고침해 주세요.\n" + String((e && e.message) || e).split("\n")[0].slice(0, 200));
+  }
+}
+function lazyPane(pane, draw) {          // 탭을 처음 열 때 그리는 화면: 오류가 나면 그 칸 안에 안내를 보인다
+  try { draw(); } catch (e) {
+    console.error(e); pane.textContent = "";
+    pane.append(el("div", { class: "hserr", text: "이 화면을 그리지 못했습니다. 입력값을 확인하거나 페이지를 새로고침해 주세요. (" + String((e && e.message) || e).split("\n")[0].slice(0, 150) + ")" }));
+  }
+}
+function renderAnalysisRaw() {
   const r = S.result, root = $("#analysis"); root.textContent = "";
   const perMin = r.per_second_total * 60;
   const delta = S.prev ? (r.total / S.prev.total - 1) : null;
@@ -1770,13 +1786,13 @@ function renderAnalysis() {
     tabBtns.forEach((b, i) => { b.hidden = TAB_DEFS[i][2] !== g; b.setAttribute("aria-selected", String(PANES[i] === k)); });
     grpBtns.forEach((b, i) => b.setAttribute("aria-selected", String(Object.keys(AGROUPS)[i] === g)));
     paneSum.hidden = k !== "sum"; paneTl.hidden = k !== "tl"; paneSens.hidden = k !== "sens"; paneHexa.hidden = k !== "hexa"; paneKeys.hidden = k !== "keys"; paneHs.hidden = k !== "hstat";
-    if (k === "sens" && !paneSens.firstChild) renderSensitivity(paneSens);
-    if (k === "hexa" && !paneHexa.firstChild) renderHexa(paneHexa);
-    if (k === "hstat" && !paneHs.firstChild) renderHexaStat(paneHs);
-    if (k === "keys" && !paneKeys.firstChild) renderKeys(paneKeys, r);
+    if (k === "sens" && !paneSens.firstChild) lazyPane(paneSens, () => renderSensitivity(paneSens));
+    if (k === "hexa" && !paneHexa.firstChild) lazyPane(paneHexa, () => renderHexa(paneHexa));
+    if (k === "hstat" && !paneHs.firstChild) lazyPane(paneHs, () => renderHexaStat(paneHs));
+    if (k === "keys" && !paneKeys.firstChild) lazyPane(paneKeys, () => renderKeys(paneKeys, r));
     if (k === "tl" && !paneTl.firstChild) {      // 숨겨진 상태에서는 너비를 잴 수 없어서 처음 보일 때 그린다
       const c = el("section", { class: "card tl" }, el("div", { class: "cardhead" }, el("h2", { text: "버프·스킬 타임라인" })), el("p", { class: "sub2", text: "가로축은 시간입니다. 위에서부터 초당 데미지, 버프가 켜져 있던 구간(막대), 데미지가 발생한 공격 스킬(점)입니다. 그래프에 마우스를 올리면 그 순간 켜진 버프를 보여 줍니다. 파란 음영은 분석 구간입니다." }));
-      paneTl.append(c); renderTimeline(c, r);
+      paneTl.append(c); lazyPane(paneTl, () => renderTimeline(c, r));
     }
   };
   root.append(el("div", { class: "agroups", role: "tablist", "aria-label": "분석 묶음" }, grpBtns), el("div", { class: "subtabs", role: "tablist", "aria-label": "분석 화면" }, tabBtns), paneSum, paneTl, paneSens, paneHexa, paneKeys, paneHs);
@@ -2633,7 +2649,7 @@ function renderHexa(pane) {
         S.py.globals.set("OVR_JSON", JSON.stringify(res.o0)); S.py.globals.set("EXTRA_JSON", JSON.stringify(extraForPy(res.ex0))); S.py.globals.set("LV_JSON", JSON.stringify(lv));
         const r = JSON.parse(S.py.runPython("w.hexa_run(OVR_JSON, EXTRA_JSON, LV_JSON)")), actual = (r.total / res.base - 1) * 100;
         if (host.isConnected) host.textContent = "실제로 이 조합을 시뮬레이션한 값: " + hexaFp(actual) + (Math.abs(actual - pred) < 0.0005 ? " (예측과 같음)" : " (예측 " + hexaFp(pred) + "과 " + fmt(Math.abs(actual - pred), 3) + "%p 차이)");
-      } catch (e) { if (host.isConnected) host.textContent = ""; }
+      } catch (e) { console.error(e); if (host.isConnected) host.textContent = "실제 시뮬레이션으로 확인하지 못했습니다. 예측값만 참고해 주세요."; }
     }, 400);
   }
 
