@@ -9,6 +9,7 @@
 import ast
 import io
 import json
+import math
 import sys
 import tokenize
 import types
@@ -258,6 +259,7 @@ def parse_inputs():
 # 화면에 묶어서 보여 줄 그룹. (제목, 이름 목록/접두사)
 GROUPS = [
     ("스탯", ["base_spec", "abnormal_status_damage", "UNION_LVL", "PILE_START_STACK", "ASCENT_USES", "DESTINY_WEAPON_2", "Hat", "Ring_1", "Ring_2", "Ring_3", "SEED_RING_STAT"]),
+    ("헥사 스탯", ["HEXA_STAT"]),
     ("시뮬레이션 시간", ["SIM_TIME", "t_0", "t_n"]),
     ("극딜 순서", ["ORIGIN_ON", "ORDER_ORIGIN_LAST", "ORDER_ORIGIN_FIRST", "ORIGIN_BIG_ORDER", "ORIGIN_MAX_WAIT",
                  "ORIGIN_LATE_MODE", "ORDER_BIG", "ORDER_MINI", "BIG_COUNT", "MINI_COUNT", "BUFF_ORDER"]),
@@ -277,6 +279,19 @@ GROUPS = [
 
 # 구역 맨 위에 보여 줄 설명 (제목, 문단 목록, 번호 목록, 마지막 문단과 글머리 목록)
 GROUP_INTROS = {
+    "헥사 스탯": {
+        "head": "헥사 스탯은 어떻게 입력하나요?",
+        "paras": ["코어마다 메인 스탯 1개와 부가 스탯 2개의 종류와 레벨을 입력합니다. 지금 쓰는 헥사 스탯을 그대로 적어 주세요. 넥슨 API로 한꺼번에 불러오면 자동으로 채워집니다. 입력한 값은 분석 탭의 \"헥사 스탯\"에서 최적 배치를 찾는 데 쓰이고, DPM 계산에는 쓰이지 않습니다(스탯창 스펙에 이미 들어 있기 때문입니다).",
+                  "분석 탭의 \"헥사 스탯\"에도 같은 입력 칸이 있어서, 어느 쪽에서 고쳐도 다른 쪽이 같이 바뀝니다."],
+        "steps_head": "입력 규칙",
+        "steps": ["한 코어 안에서 메인과 부가 스탯의 종류는 서로 달라야 합니다.",
+                  "메인 스탯의 종류는 코어끼리 겹칠 수 없습니다.",
+                  "같은 종류의 부가 스탯은 모든 코어를 통틀어 2개까지만 쓸 수 있습니다.",
+                  "레벨은 한 칸에 최대 10이고, 한 코어의 레벨 합이 그 코어의 강화 횟수(최대 20)입니다."],
+        "both_head": "참고",
+        "both": ["코어는 6개까지 입력할 수 있고, 지금은 4개까지 개방할 수 있습니다. 쓰지 않는 코어는 비워 두세요(기본값).",
+                 "레벨의 합이 20인 코어만 최적화로 스탯 종류를 바꿀 수 있습니다. 바꿔도 각 칸의 레벨은 그대로입니다."],
+    },
     "규칙": {
         "head": "극딜/준극딜은 언제 시작하나요?",
         "paras": ["극딜과 준극딜은 극딜 순서의 첫 행동(인팬트리가 먼저면 인팬트리)부터 시작합니다. 인팬트리와 버프, 버브는 각각 실제로 쓰는 시각에 쿨이 돌아 있으면 되고, 쿨을 본 뒤 첫 행동을 누르기까지의 반응 시간은 스킬 딜레이의 'BURST_START_DELAY'로 정합니다."],
@@ -376,7 +391,9 @@ def describe_inputs():
             it["choices"] = choices[n]
         if n in WEB_DEFAULTS:
             it["value"] = WEB_DEFAULTS[n]
-    return json.dumps({"items": items, "groups": [g[0] for g in GROUPS],
+    items.append({"name": "HEXA_STAT", "kind": "hexastat", "value": [[["", 0], ["", 0], ["", 0]] for _ in range(HEXA_STAT_CORES)],
+                  "group": "헥사 스탯", "order": 0, "hidden": False, "label": "헥사 스탯", "note": NOTES.get("HEXA_STAT", "")})
+    return json.dumps({"items": items, "hexa_stat": hexa_stat_tables(), "groups": [g[0] for g in GROUPS],
                        "gear_intro": GEAR_INTRO, "group_intro": GROUP_INTROS, "gear": {"base": GEAR_BASE, "pot": GEAR_POT, "add": GEAR_ADD}}, ensure_ascii=False)
 
 
@@ -849,6 +866,146 @@ def hexa_run(overrides_json="{}", extra_json="{}", levels_json="{}"):
                 mini += 1
     ascent = sum(1 for t, n in tr if n == "어센트" and t < HEXA_TIME)
     return json.dumps({"total": sum(per.values()), "cand": cand, "bursts": {"big": big, "mini": mini, "ascent": ascent}}, ensure_ascii=False)
+
+# ---------------------------------------------------------------------------------------------
+# 헥사 스탯: 코어마다 메인 1개와 부가 2개를 고르고, 스탯 종류를 바꿔도 각 칸의 레벨은 그대로다 (20강화를 마친 코어만 바꾼다)
+# ---------------------------------------------------------------------------------------------
+HEXA_STAT_TYPES = ["crit", "boss", "ign", "dmg", "atk", "stat"]
+HEXA_STAT_NAMES = {"crit": "크리티컬 데미지", "boss": "보스 데미지", "ign": "방어율 무시", "dmg": "데미지", "atk": "공격력", "stat": "% 미적용 주스탯"}
+HEXA_STAT_FIELD = {"crit": "critDamage", "boss": "bossDamage", "ign": "armorIgnore", "dmg": "damage", "atk": "attack", "stat": "fixedMainStat"}
+HEXA_STAT_MAIN = {"crit": [0.35, 0.70, 1.05, 1.40, 2.10, 2.80, 3.50, 4.55, 5.60, 7.00],
+                  "boss": [1, 2, 3, 4, 6, 8, 10, 13, 16, 20], "ign": [1, 2, 3, 4, 6, 8, 10, 13, 16, 20],
+                  "dmg": [0.75, 1.50, 2.25, 3, 4.50, 6, 7.50, 9.75, 12, 15],
+                  "atk": [5, 10, 15, 20, 30, 40, 50, 65, 80, 100], "stat": [100 * i for i in range(1, 11)]}
+HEXA_STAT_SUB = {"crit": [0.35, 0.70, 1.05, 1.40, 1.75, 2.10, 2.45, 2.80, 3.15, 3.50],
+                 "boss": list(range(1, 11)), "ign": list(range(1, 11)),
+                 "dmg": [0.75, 1.50, 2.25, 3, 3.75, 4.50, 5.25, 6, 6.75, 7.50],
+                 "atk": [5 * i for i in range(1, 11)], "stat": [100 * i for i in range(1, 11)]}
+HEXA_STAT_CORES = 6          # 입력 칸 수 (지금은 4개까지 개방할 수 있다)
+HEXA_STAT_UPGRADES = 20      # 코어 하나의 강화 횟수 = 메인과 부가 레벨의 합
+HEXA_STAT_SUB_CAP = 2        # 같은 종류의 부가 스탯은 모든 코어를 통틀어 2개까지
+HEXA_STAT_PRESETS = [(10.0, "crit", 5), (10.0, "boss", 10), (10.0, "dmg", 10), (50.0, "atk", 50), (500.0, "stat", 500), (5.0, "ign", 5)]
+_hs_ns_cache = {}
+
+
+def hexa_stat_tables():
+    return {"types": HEXA_STAT_TYPES, "names": HEXA_STAT_NAMES, "main": HEXA_STAT_MAIN, "sub": HEXA_STAT_SUB,
+            "cores": HEXA_STAT_CORES, "upgrades": HEXA_STAT_UPGRADES, "cap": HEXA_STAT_SUB_CAP}
+
+
+def _hs_ns(ov):
+    key = json.dumps(ov, sort_keys=True, default=str)
+    if key not in _hs_ns_cache:
+        if len(_hs_ns_cache) > 3:
+            _hs_ns_cache.clear()
+        _hs_ns_cache[key] = build_namespace(ov)
+    return _hs_ns_cache[key]
+
+
+def _hs_effect(CI, cores):
+    """코어 목록(코어마다 [[종류, 레벨] x 3])이 스탯창에 더하는 값. 방어율 무시는 곱연산으로 합친다."""
+    kw, ign = {}, 0.0
+    for c in cores:
+        for slot, (t, lv) in enumerate(c):
+            if not t or lv <= 0:
+                continue
+            v = (HEXA_STAT_MAIN if slot == 0 else HEXA_STAT_SUB)[t][lv - 1]
+            if t == "ign":
+                ign = 100 - (100 - ign) * (100 - v) / 100
+            else:
+                kw[HEXA_STAT_FIELD[t]] = kw.get(HEXA_STAT_FIELD[t], 0.0) + v
+    if ign:
+        kw["armorIgnore"] = ign
+    return CI(**kw)
+
+
+def _hs_total(ns, ex):
+    spec = ns["base_spec"] if ex is None else ns["base_spec"] + ex
+    st = ns["run_bunker_maxi"](spec=spec, duration=ns["SIM_TIME"], buff_delay=ns["BUFF_DELAY"], order=ns["ORDER_ORIGIN"], ascent_extra=ex)
+    return sum(d for t, _, d in st.log if t < HEXA_TIME)
+
+
+def _hs_split(cores):
+    """코어를 (현재 효과를 내는 코어 전체, 바꿀 수 있는 코어 번호). 20강화를 모두 마치고 종류 3개가 다 있는 코어만 바꾼다."""
+    used = [i for i, c in enumerate(cores) if any(t for t, _ in c) or any(lv for _, lv in c)]
+    opt = [i for i in used if sum(lv for _, lv in cores[i]) == HEXA_STAT_UPGRADES and all(t for t, _ in cores[i])]
+    return used, opt
+
+
+def hexa_stat_prepare(overrides_json="{}", extra_json="{}", cores_json="[]"):
+    """현재 배치를 기준으로 민감도를 재고, 근사값이 높은 후보 배치를 추려서 돌려준다. 실제 총 데미지는 hexa_stat_eval이 한 배치씩 계산한다."""
+    ov = hexa_basis(json.loads(overrides_json or "{}"))
+    cores = json.loads(cores_json)
+    ns = _hs_ns(ov)
+    CI = ns["CharaInfo"]
+    user_ex = extra_spec(ns, json.loads(extra_json or "{}"))
+    used, opt = _hs_split(cores)
+    base = _hs_total(ns, user_ex)
+    sens = {}
+    for delta, t, _ in HEXA_STAT_PRESETS:
+        ex = CI(**{HEXA_STAT_FIELD[t]: delta})
+        tot = _hs_total(ns, ex if user_ex is None else user_ex + ex)
+        sens[t] = math.log(tot / base) / delta
+    if not opt:
+        return json.dumps({"base": base, "sens": sens, "opt": [], "cands": []}, ensure_ascii=False)
+    fixed = [i for i in used if i not in opt]
+    mains_fixed = {cores[i][0][0] for i in fixed if cores[i][0][0]}
+    cnt0 = [0] * 6
+    for i in fixed:
+        for t, _ in cores[i][1:]:
+            if t:
+                cnt0[HEXA_STAT_TYPES.index(t)] += 1
+    T = HEXA_STAT_TYPES
+
+    def val(t, slot, lv):
+        return sens[t] * (HEXA_STAT_MAIN if slot == 0 else HEXA_STAT_SUB)[t][lv - 1] if lv > 0 else 0.0
+    L, NC = 4, 40
+    states = {(frozenset(mains_fixed), tuple(cnt0)): [(0.0, ())]}
+    for i in opt:
+        (_, ml), (_, l1), (_, l2) = cores[i]
+        opts = [(m, a, b, val(m, 0, ml) + val(a, 1, l1) + val(b, 2, l2)) for m in T for a in T for b in T if len({m, a, b}) == 3]
+        nxt = {}
+        for (mask, cnt), lst in states.items():
+            for m, a, b, v in opts:
+                if m in mask:
+                    continue
+                ia, ib = T.index(a), T.index(b)
+                if cnt[ia] >= HEXA_STAT_SUB_CAP or cnt[ib] >= HEXA_STAT_SUB_CAP:
+                    continue
+                c2 = list(cnt)
+                c2[ia] += 1
+                c2[ib] += 1
+                key = (mask | {m}, tuple(c2))
+                bucket = nxt.setdefault(key, [])
+                for sc, path in lst:
+                    bucket.append((sc + v, path + ((m, a, b),)))
+        for key, bucket in nxt.items():
+            bucket.sort(key=lambda x: -x[0])
+            del bucket[L:]
+        states = nxt
+    allc = [x for lst in states.values() for x in lst]
+    allc.sort(key=lambda x: -x[0])
+    cands = [[list(t) for t in path] for _, path in allc[:NC]]
+    return json.dumps({"base": base, "sens": sens, "opt": opt, "cands": cands}, ensure_ascii=False)
+
+
+def hexa_stat_eval(overrides_json="{}", extra_json="{}", cores_json="[]", layout_json="[]"):
+    """고른 배치(바꿀 코어 순서대로 [메인, 부가1, 부가2] 종류)의 총 데미지. 현재 헥사 스탯 효과를 빼고 바꾼 효과를 더해서 계산한다."""
+    ov = hexa_basis(json.loads(overrides_json or "{}"))
+    cores = json.loads(cores_json)
+    layout = json.loads(layout_json)
+    ns = _hs_ns(ov)
+    CI = ns["CharaInfo"]
+    user_ex = extra_spec(ns, json.loads(extra_json or "{}"))
+    used, opt = _hs_split(cores)
+    new = [[list(x) for x in c] for c in cores]
+    for i, types in zip(opt, layout):
+        for slot in range(3):
+            new[i][slot][0] = types[slot]
+    delta = _hs_effect(CI, [new[i] for i in used]) - _hs_effect(CI, [cores[i] for i in used])
+    ex = delta if user_ex is None else user_ex + delta
+    return json.dumps({"total": _hs_total(ns, ex)}, ensure_ascii=False)
+
 
 
 def run_sim(overrides_json="{}", extra_json="{}"):

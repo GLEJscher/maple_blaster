@@ -209,6 +209,31 @@ html.no-hl .field.changed .num,html.no-hl .field.changed .txt,html.no-hl .field.
 .subtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .stab{border:1px solid var(--ring);background:var(--surface);color:var(--ink2);padding:6px 14px;border-radius:999px;cursor:pointer;font-weight:600;font-family:inherit;font-size:inherit}
 .stab[aria-selected=true]{background:var(--accent-wash);border-color:var(--accent);color:var(--ink)}
+.hscores{display:grid;gap:10px}
+.hscore{border:1px solid var(--ring);border-radius:10px;padding:10px 12px;display:grid;gap:8px;background:var(--surface)}
+.hscore.empty{opacity:.65}
+.hschead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between}
+.hsbadge{font-size:.8rem;color:var(--muted)}.hsbadge.opt{color:var(--good);font-weight:700}
+.hsslots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hsslot{display:grid;gap:4px;min-width:0}.hsslot .l{font-size:.78rem;font-weight:700;color:var(--muted)}
+.hsslot .c{display:flex;gap:5px;align-items:center;min-width:0}
+.hsslot select{flex:1 1 auto;min-width:0;font:inherit;padding:5px 6px;border-radius:7px;border:1px solid var(--ring);background:var(--surface);color:var(--ink)}
+.hsslot input.num{width:56px;flex:0 0 auto}
+.hserr{font-size:.84rem;color:var(--bad);background:var(--bad-wash);border-radius:6px;padding:3px 8px}
+.hsuse{display:grid;gap:6px}.hsusage{display:flex;flex-wrap:wrap;gap:6px}
+.hschip{font-size:.82rem;border:1px solid var(--ring);border-radius:999px;padding:2px 10px;color:var(--ink2)}
+.hschip.full{border-color:var(--changed);color:var(--changed)}.hschip.over{border-color:var(--bad);color:var(--bad);background:var(--bad-wash)}
+.hsslot.hsch{background:var(--accent-wash);border-radius:8px;padding:6px 8px}.hsslot .v{font-weight:600;overflow-wrap:anywhere}
+.hsres{margin-bottom:12px}
+.hskpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px}
+.hx .hsl th,.hx .hsl td{text-align:left;white-space:normal}
+.hs .hxt{margin-bottom:12px}
+.hs .lbl{margin-top:10px;margin-bottom:6px;font-size:calc(12px*var(--fs,1));font-weight:700;color:var(--muted)}
+.hs .hsed{display:grid;gap:10px;margin-bottom:10px}
+.hs .hxul{margin-top:10px}
+.hs .hxrow{margin-top:6px}
+.hs td.up,.hs .kpi .v.up{color:var(--good)}.hs td.dn{color:var(--bad)}
+@media(max-width:560px){.hsslots{grid-template-columns:1fr}}
 .agroups{display:flex;width:max-content;max-width:100%;border:1px solid var(--ring);border-radius:999px;padding:3px;background:var(--surface);margin:0 0 10px}
 .agrp{border:0;background:transparent;color:var(--ink2);padding:6px 18px;border-radius:999px;cursor:pointer;font-weight:700;font-family:inherit;font-size:inherit}
 .agrp[aria-selected=true]{background:var(--accent);color:var(--accent-ink)}
@@ -505,7 +530,7 @@ async function boot() {
     S.py.globals.set("SKILLS_SRC", skills); S.py.globals.set("ATTR_SRC", attr);
     S.py.runPython("import sys\nsys.path.insert(0,'/home/pyodide')\nimport web_api as w\nw.set_sources(SKILLS_SRC, ATTR_SRC)");
     const d = JSON.parse(S.py.runPython("w.describe_inputs()"));
-    S.items = d.items; S.groups = d.groups; S.gear = d.gear; S.gearIntro = d.gear_intro; S.groupIntro = d.group_intro || {};
+    S.items = d.items; S.groups = d.groups; S.gear = d.gear; S.gearIntro = d.gear_intro; S.groupIntro = d.group_intro || {}; S.hexaTables = d.hexa_stat;
     for (const ks of Object.values(S.gear)) for (const [k, nm] of ks) GEAR_KOR[k] = nm;
     GEAR_KOR.pot = "잠재옵션"; GEAR_KOR.add = "에디셔널 잠재옵션";
     for (const it of S.items) { S.byName[it.name] = it; if (it.kind !== "calc" && it.kind !== "other") S.defaults[it.name] = clone(it.value); }
@@ -539,6 +564,7 @@ function applyOverrides(o, sync = true) {
   S.values = clone(S.defaults);
   for (const [k, v] of Object.entries(o || {})) if (k in S.defaults && typeof v === typeof S.defaults[k]) S.values[k] = clone(v);
   clampNonNeg(); clampRange(); fixDopingExclusive(); fixBuffOrder();
+  if (S.hexaTables) S.values.HEXA_STAT = hsNorm(S.values.HEXA_STAT);
   if (sync) syncAll();
 }
 const SPEC_LIM = {            // 스탯 칸의 한계: 레벨은 1 이상의 정수, 방어율 무시/속성 내성 무시는 100% 이하
@@ -581,6 +607,9 @@ function fixBuffOrder() {            // 극딜 버프 순서: 빠진 버프는 �
 }
 function setVal(name, v) {
   S.values[name] = v;
+  if (name === "HEXA_STAT") {      // 헥사 스탯은 DPM 계산에 쓰지 않는다 (분석 탭의 헥사 스탯 계산에서만 쓴다): 다시 계산하지 않고 저장하고, 입력 칸 두 곳을 맞춘다
+    refreshChanged(name); store.set("blaster-dpm:current", overrides()); hsSyncAll(); updatePresetUI(); return;
+  }
   if (name === "BUFF_ORDER" || name === "DESTINY_WEAPON_2") { fixBuffOrder(); if (S.refs.BUFF_ORDER && S.refs.BUFF_ORDER.sync) S.refs.BUFF_ORDER.sync(); refreshChanged("BUFF_ORDER"); }
   if (name === "SIM_TIME" || name === "t_n" || name === "t_0") { clampRange(); for (const k of ["SIM_TIME", "t_n", "t_0"]) if (S.refs[k] && S.refs[k].sync) S.refs[k].sync(); }
   refreshChanged(name);
@@ -854,7 +883,7 @@ function buildGroupIntro(d) {
 /* ============================ 입력 화면 ============================ */
 function buildInputs() {
   const root = $("#inputs"); root.textContent = "";
-  S.refs = {};
+  S.refs = {}; S.hsEds = [];
 
   // 도구 줄
   const toolbar = el("div", { class: "toolbar" },
@@ -1128,10 +1157,31 @@ const NX_LINK = { "데몬스퓨리": "데슬", "와일드레이지": "데벤져"
 const NX_SKILL = { "매그넘펀치VI": "MF_LVL", "릴리즈파일벙커VI": "RPB_LVL", "해머스매시VI": "HAMM_LVL", "리볼빙캐논VI": "CANNON_LVL", "벙커버스터강화": "BUNK_BUST_LVL",
   "버닝브레이커강화": "BURN_BRK_LVL", "발칸펀치강화": "VULCAN_LVL", "애프터이미지쇼크강화": "AFT_SHCK_LVL", "레지스탕스라인인팬트리VI": "INFANTRY_LVL",
   "파이널디스트로이어": "ORIGIN_LVL", "오버히트펀치": "OH_LVL", "솔헤카테": "HECATE_LVL", "뱅가드임팩트": "VANGUARD_LVL" };
+const NX_HS = [[/크리티컬/, "crit"], [/보스/, "boss"], [/방어율|방무/, "ign"], [/공격력|마력/, "atk"], [/주력|주스탯/, "stat"], [/데미지/, "dmg"]];
+const nxHsType = (n) => { const m = NX_HS.find(([re]) => re.test(String(n || ""))); return m ? m[1] : null; };
+function nxHexaStat(hxs) {      // 헥사 스탯 응답 -> 코어 목록 (character_hexa_stat_core로 시작하는 목록들을 차례로 이어 붙인다)
+  const T = HSN(), warn = [], list = [];
+  if (!hxs) return { cores: null, warn, list };
+  const arrs = Object.entries(hxs).filter(([k, v]) => /^character_hexa_stat_core/.test(k) && Array.isArray(v));
+  if (!arrs.length) { warn.push("헥사 스탯 응답에 character_hexa_stat_core 목록이 없어요(응답 항목: " + Object.keys(hxs).join(", ") + "). 헥사 스탯은 채우지 않습니다."); return { cores: null, warn, list }; }
+  const num = (v) => { const x = Number(v); return isFinite(x) ? Math.round(x) : 0; };
+  for (const x of arrs.flatMap(([, v]) => v)) {
+    if (!x || !x.main_stat_name) continue;
+    const names = [x.main_stat_name, x.sub_stat_name_1, x.sub_stat_name_2], lv = [x.main_stat_level, x.sub_stat_level_1, x.sub_stat_level_2].map(num);
+    const ts = names.map(nxHsType);
+    if (ts.some((t) => !t)) { warn.push("헥사 스탯 이름을 읽지 못한 코어가 있어요: " + names.join(" / ")); continue; }
+    list.push(ts.map((t, i) => [t, Math.max(0, Math.min(10, lv[i]))]));
+  }
+  if (!list.length) { warn.push("읽은 헥사 스탯 코어가 없어요 (개방한 코어가 없거나 응답 모양이 달라요)."); return { cores: null, warn, list }; }
+  if (list.length > T.cores) warn.push("코어가 " + list.length + "개라서 앞의 " + T.cores + "개만 채웁니다.");
+  const cores = hsNorm(list.slice(0, T.cores));
+  cores.forEach((c, i) => { if (hsUsed(c) && hsSum(c) > T.upgrades) warn.push("코어 " + (i + 1) + "의 레벨 합(" + hsSum(c) + ")이 " + T.upgrades + "을 넘어요. 직접 확인해 주세요."); });
+  return { cores, warn, list };
+}
 const NX_HYPER = { "펀치리인포스": "HYPER_PUNCH_REINFORCE", "펀치이그노어가드": "HYPER_PUNCH_IGNORE", "펀치보너스어택": "HYPER_PUNCH_ATTACK",
   "릴리즈파일벙커리인포스": "HYPER_RPB_REINFORCE", "릴리즈파일벙커쇼크웨이브리인포스": "HYPER_RPB_SHOCK" };
 function buildNexonStat() {
-  const root = el("details", { class: "nexon" }, el("summary", {}, "넥슨 API로 한꺼번에 불러오기 (스탯, 장비, 링크, 스킬 레벨, 하이퍼 패시브, 시드링, 유니온, 노블)"));
+  const root = el("details", { class: "nexon" }, el("summary", {}, "넥슨 API로 한꺼번에 불러오기 (스탯, 장비, 링크, 스킬 레벨, 하이퍼 패시브, 시드링, 유니온, 노블, 헥사 스탯)"));
   const [nameIn, keyIn] = nxInputs();
   const go = el("button", { class: "btn", type: "button" }, "불러오기");
   const msg = el("div", { class: "fnote", role: "status" }), out = el("div");
@@ -1140,7 +1190,8 @@ function buildNexonStat() {
   const say = (t, cls) => { msg.textContent = t; msg.className = "fnote " + (cls || ""); };
   const norm = (t) => String(t || "").replace(/\s+/g, "");
   const num = (v) => { const x = Number(String(v).replace(/[,%]/g, "")); return isFinite(x) ? x : null; };
-  function show(st, basic, lk, sk, eq, rs, ur, hp, gd, gdMsg) {
+  let hsFill = null;
+  function show(st, basic, lk, sk, eq, rs, ur, hp, gd, gdMsg, hxs) {
     out.textContent = "";
     const map = new Map((st.final_stat || []).map((x) => [norm(x.stat_name), x.stat_value]));
     const get = (n) => num(map.get(norm(n)));
@@ -1296,6 +1347,18 @@ function buildNexonStat() {
       const eqUrls = Object.values(eqIcons).filter(Boolean);
       out.append(el("div", { class: urls.length && good.length === urls.length ? "fnote" : "fnote bad", text: "아이콘: 스킬, 링크 " + urls.length + "개 받음, 사용 가능 " + good.length + "개 · 장비 " + eqUrls.length + "개 받음" }));
     }
+    {
+      const hs = nxHexaStat(hxs);
+      if (hs.cores) {
+        const T = HSN(), cur = hsNorm(S.values.HEXA_STAT);
+        const ht2 = el("table", {}, el("tr", {}, ...["코어", "메인", "부가 1", "부가 2", "강화", "지금 입력"].map((h) => el("th", { text: h }))));
+        hs.cores.forEach((c, i) => { if (!hsUsed(c)) return; const same2 = same(c, cur[i]); ht2.append(el("tr", {}, el("td", { text: "코어 " + (i + 1) }), ...c.map(([t, l]) => el("td", { text: T.names[t] + " Lv." + l })), el("td", { text: hsSum(c) + "/" + T.upgrades }), el("td", { class: same2 ? "" : "bad", text: same2 ? "같음" : "다름" }))); });
+        out.append(el("div", { class: "fnote", text: "헥사 스탯 코어 (코어 개수는 응답에 있는 만큼)" }), ht2);
+      }
+      for (const w of hs.warn) out.append(el("div", { class: "fnote bad", text: w }));
+      if (!hxs) out.append(el("div", { class: "fnote bad", text: "헥사 스탯 정보를 불러오지 못해서 헥사 스탯은 채우지 않습니다." }));
+      hsFill = hs.cores;
+    }
     out.append(el("div", { class: "fnote", text: "데이터 기준 시각(date): " + (st.date || "없음") + "  ·  지금 시각: " + new Date().toLocaleString("ko-KR") }), t);
     if (miss) out.append(el("div", { class: "fnote bad", text: "응답에서 찾지 못한 항목이 " + miss + "개 있어요. 그 칸은 채우지 않습니다." }));
     // 합산 값 확인: floor(기본 × (1 + %) + % 미적용)
@@ -1311,8 +1374,8 @@ function buildNexonStat() {
     }
     out.append(el("div", { class: "fnote", text: "주스탯, 부스탯, 공격력 합산 값 확인 (소수는 내림)" }), ct);
     const apply = el("button", { class: "btn small primary", type: "button" }, "위 칸 채우기");
-    apply.disabled = !Object.keys(fills).length && abn == null && !Object.keys(linkFill).length && !Object.keys(skFill).length && !eqTable && unionLv == null && !Object.keys(hpFill).length && !Object.keys(nobleFill).length;
-    apply.addEventListener("click", () => { setVal("base_spec", { ...S.values.base_spec, ...fills }); if (Object.keys(linkFill).length) { setVal("LINK_LVL", { ...S.values.LINK_LVL, ...linkFill }); setVal("LINK_ON", { ...S.values.LINK_ON, ...linkOn }); } if (abn != null) setVal("abnormal_status_damage", { ...S.values.abnormal_status_damage, damage: abn }); for (const [k, v] of Object.entries(skFill)) setVal(k, v); for (const [k, v] of Object.entries(hpFill)) setVal(k, v); for (const [k, v] of Object.entries(nobleFill)) setVal(k, v); saveIcons(iconMap); if (unionLv != null) setVal("UNION_LVL", unionLv); if (eqTable) { for (const [n, g] of Object.entries(eqFill)) { setVal(n, g); setGearName(n, eqNames[n], eqIcons[n]); } for (const [k, v] of Object.entries(seedFill)) setVal(k, v); } syncAll(); refreshIcons(); say("스탯창 스펙 " + (Object.keys(fills).length + (abn != null ? 1 : 0)) + "칸과 링크 " + Object.keys(linkFill).length + "개, 스킬 레벨 " + Object.keys(skFill).length + "개를 채웠어요. 값이 맞는지 아래 칸에서 확인해 주세요.", "okc"); });
+    apply.disabled = !Object.keys(fills).length && abn == null && !Object.keys(linkFill).length && !Object.keys(skFill).length && !eqTable && unionLv == null && !Object.keys(hpFill).length && !Object.keys(nobleFill).length && !hsFill;
+    apply.addEventListener("click", () => { if (hsFill) setVal("HEXA_STAT", hsFill); setVal("base_spec", { ...S.values.base_spec, ...fills }); if (Object.keys(linkFill).length) { setVal("LINK_LVL", { ...S.values.LINK_LVL, ...linkFill }); setVal("LINK_ON", { ...S.values.LINK_ON, ...linkOn }); } if (abn != null) setVal("abnormal_status_damage", { ...S.values.abnormal_status_damage, damage: abn }); for (const [k, v] of Object.entries(skFill)) setVal(k, v); for (const [k, v] of Object.entries(hpFill)) setVal(k, v); for (const [k, v] of Object.entries(nobleFill)) setVal(k, v); saveIcons(iconMap); if (unionLv != null) setVal("UNION_LVL", unionLv); if (eqTable) { for (const [n, g] of Object.entries(eqFill)) { setVal(n, g); setGearName(n, eqNames[n], eqIcons[n]); } for (const [k, v] of Object.entries(seedFill)) setVal(k, v); } syncAll(); refreshIcons(); say("스탯창 스펙 " + (Object.keys(fills).length + (abn != null ? 1 : 0)) + "칸과 링크 " + Object.keys(linkFill).length + "개, 스킬 레벨 " + Object.keys(skFill).length + "개를 채웠어요. 값이 맞는지 아래 칸에서 확인해 주세요.", "okc"); });
     out.append(apply);
   }
   go.addEventListener("click", async () => {
@@ -1320,7 +1383,7 @@ function buildNexonStat() {
     try { const ocid = await nxOcid(); const q = encodeURIComponent(ocid), errs = []; let fatal = null;
       // 서비스 단계 키는 호출 한도가 넉넉해서 한꺼번에 부른다 (길드는 레벨 응답의 길드 이름이 필요해서 그 뒤에 부른다)
       const call = async (label, path, must) => { try { return await nxApi(path); } catch (e) { if (must) fatal = e; else errs.push(label + ": " + e.message); return null; } };
-      const [st, basic, lk, sk, eq, rs, ur, hp] = await Promise.all([
+      const [st, basic, lk, sk, eq, rs, ur, hp, hxs] = await Promise.all([
         call("스탯", "/character/stat?ocid=" + q, true),
         call("레벨", "/character/basic?ocid=" + q),
         call("링크", "/character/link-skill?ocid=" + q),
@@ -1328,14 +1391,15 @@ function buildNexonStat() {
         call("장비", "/character/item-equipment?ocid=" + q),
         call("예비 특수 반지", "/character/ring-reserve-skill-equipment?ocid=" + q),
         call("유니온", "/user/union-raider?ocid=" + q),
-        call("하이퍼 패시브", "/character/skill?ocid=" + q + "&character_skill_grade=hyperpassive")]);
+        call("하이퍼 패시브", "/character/skill?ocid=" + q + "&character_skill_grade=hyperpassive"),
+        call("헥사 스탯", "/character/hexamatrix-stat?ocid=" + q)]);
       if (fatal) throw fatal;
       let gd = null, gdMsg = "";
       const gname = basic && basic.character_guild_name, wname = basic && basic.world_name;
       if (!basic) gdMsg = "레벨 정보를 못 불러와서 길드를 알 수 없습니다";
       else if (!gname) gdMsg = "길드에 가입하지 않은 캐릭터입니다";
       else { const gid = await call("길드 식별자", "/guild/id?guild_name=" + encodeURIComponent(gname) + "&world_name=" + encodeURIComponent(wname)); if (gid && gid.oguild_id) gd = await call("길드 정보", "/guild/basic?oguild_id=" + encodeURIComponent(gid.oguild_id)); else gdMsg = "길드 식별자를 못 찾았습니다"; if (!gd && !gdMsg) gdMsg = "길드 정보를 불러오지 못했습니다"; }
-      show(st, basic, lk, sk, eq, rs, ur, hp, gd, gdMsg); for (const m of errs) out.append(el("div", { class: "fnote bad", text: "불러오기 실패 - " + m })); say("불러온 값을 확인하고 채우기를 눌러 주세요."); }
+      show(st, basic, lk, sk, eq, rs, ur, hp, gd, gdMsg, hxs); for (const m of errs) out.append(el("div", { class: "fnote bad", text: "불러오기 실패 - " + m })); say("불러온 값을 확인하고 채우기를 눌러 주세요."); }
     catch (e) { say(e.message, "bad"); } finally { go.disabled = false; }
   });
   return root;
@@ -1385,6 +1449,8 @@ function buildField(it) {
       });
     }
     control = box; sync = () => { Object.values(ins).forEach((c) => c.sync()); lines.forEach((c) => c.sync()); };
+  } else if (k === "hexastat") {
+    const ed = hsEditor(); control = ed.root; sync = () => hsSyncAll();
   } else if (k === "tuple") {
     const ins = it.value.map((_, i) => numInput(idb + "-" + i, () => S.values[n][i], (v) => { const a = S.values[n].slice(); a[i] = v; setVal(n, a); }));
     control = el("div", { class: "ctl" }, ins.map((c) => el("div", { style: "flex:1 1 90px;min-width:0" }, c.input))); sync = () => ins.forEach((c) => c.sync());
@@ -1452,7 +1518,7 @@ function buildField(it) {
     control = el("div", {}, el("div", { class: "scroll" }, el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, el("th", { text: "극딜 번호" }), el("th", { text: "오리진 사용 방식" }), el("th"))), body)), el("div", { class: "row-actions" }, add));
     sync = draw;
   } else control = el("div", { class: "calc", text: JSON.stringify(it.value) });
-  const root = fieldShell(it, control, k === "spec" || k === "dict" || k === "refmap" || k === "list");
+  const root = fieldShell(it, control, k === "spec" || k === "dict" || k === "refmap" || k === "list" || k === "hexastat");
   S.refs[n] = { root, sync: sync || (() => {}) };
   return root;
 }
@@ -1685,11 +1751,11 @@ function renderAnalysis() {
     el("div", { class: "kpi" }, el("div", { class: "l", text: "DPS" }), el("div", { class: "v", text: fmtJo(r.per_second_total) })),
     el("div", { class: "kpi" }, el("div", { class: "l", text: "DPM" }), el("div", { class: "v", text: fmtJo(perMin, 1) })),
     el("div", { class: "kpi" }, el("div", { class: "l", text: "공격 횟수" }), el("div", { class: "v", text: fmt(r.skills.reduce((a, s) => a + s.count, 0), 0) + "회" })));
-  const paneSum = el("div", { class: "apane" }), paneTl = el("div", { class: "apane" }), paneSens = el("div", { class: "apane" }), paneHexa = el("div", { class: "apane" }), paneKeys = el("div", { class: "apane" });
+  const paneSum = el("div", { class: "apane" }), paneTl = el("div", { class: "apane" }), paneSens = el("div", { class: "apane" }), paneHexa = el("div", { class: "apane" }), paneKeys = el("div", { class: "apane" }), paneHs = el("div", { class: "apane" });
   /* 분석 화면은 두 묶음으로 나눈다. "결과"는 입력을 바꾸면 자동으로 갱신되는 화면, "비교·최적화"는 버튼을 눌러 계산하는 화면이다.
      새 화면을 만들면 TAB_DEFS에 한 줄 추가하고 g(묶음)만 정하면 된다. 마지막에 보던 화면은 브라우저에 기억한다 */
   const AGROUPS = { res: "결과", opt: "비교·최적화" };
-  const TAB_DEFS = [["sum", "스킬·데미지", "res"], ["tl", "버프·스킬 타임라인", "res"], ["keys", "키 입력 수", "res"], ["sens", "스탯 효율", "opt"], ["hexa", "헥사 스킬 효율", "opt"]];
+  const TAB_DEFS = [["sum", "스킬·데미지", "res"], ["tl", "버프·스킬 타임라인", "res"], ["keys", "키 입력 수", "res"], ["sens", "스탯 효율", "opt"], ["hexa", "헥사 스킬 효율", "opt"], ["hstat", "헥사 스탯", "opt"]];
   const PANES = TAB_DEFS.map((d) => d[0]);
   const saved = store.get("blaster-dpm:atab-v1");
   if (!S.aPane && saved && PANES.includes(saved.k)) S.aPane = saved.k;
@@ -1703,22 +1769,199 @@ function renderAnalysis() {
     const g = grpOf(k); lastOf[g] = k;
     tabBtns.forEach((b, i) => { b.hidden = TAB_DEFS[i][2] !== g; b.setAttribute("aria-selected", String(PANES[i] === k)); });
     grpBtns.forEach((b, i) => b.setAttribute("aria-selected", String(Object.keys(AGROUPS)[i] === g)));
-    paneSum.hidden = k !== "sum"; paneTl.hidden = k !== "tl"; paneSens.hidden = k !== "sens"; paneHexa.hidden = k !== "hexa"; paneKeys.hidden = k !== "keys";
+    paneSum.hidden = k !== "sum"; paneTl.hidden = k !== "tl"; paneSens.hidden = k !== "sens"; paneHexa.hidden = k !== "hexa"; paneKeys.hidden = k !== "keys"; paneHs.hidden = k !== "hstat";
     if (k === "sens" && !paneSens.firstChild) renderSensitivity(paneSens);
     if (k === "hexa" && !paneHexa.firstChild) renderHexa(paneHexa);
+    if (k === "hstat" && !paneHs.firstChild) renderHexaStat(paneHs);
     if (k === "keys" && !paneKeys.firstChild) renderKeys(paneKeys, r);
     if (k === "tl" && !paneTl.firstChild) {      // 숨겨진 상태에서는 너비를 잴 수 없어서 처음 보일 때 그린다
       const c = el("section", { class: "card tl" }, el("div", { class: "cardhead" }, el("h2", { text: "버프·스킬 타임라인" })), el("p", { class: "sub2", text: "가로축은 시간입니다. 위에서부터 초당 데미지, 버프가 켜져 있던 구간(막대), 데미지가 발생한 공격 스킬(점)입니다. 그래프에 마우스를 올리면 그 순간 켜진 버프를 보여 줍니다. 파란 음영은 분석 구간입니다." }));
       paneTl.append(c); renderTimeline(c, r);
     }
   };
-  root.append(el("div", { class: "agroups", role: "tablist", "aria-label": "분석 묶음" }, grpBtns), el("div", { class: "subtabs", role: "tablist", "aria-label": "분석 화면" }, tabBtns), paneSum, paneTl, paneSens, paneHexa, paneKeys);
+  root.append(el("div", { class: "agroups", role: "tablist", "aria-label": "분석 묶음" }, grpBtns), el("div", { class: "subtabs", role: "tablist", "aria-label": "분석 화면" }, tabBtns), paneSum, paneTl, paneSens, paneHexa, paneKeys, paneHs);
   paneSum.append(kpis);
   for (const card of ANALYSES) {
     const c = el("section", { class: "card" }, el("div", { class: "cardhead" }, el("h2", { text: card.title })), el("p", { class: "sub2", text: card.sub(r) }));
     paneSum.append(c); card.render(c, r);
   }
   showPane(S.aPane || "sum");
+}
+
+/* ============================ 헥사 스탯 (입력 탭의 입력 칸 + 분석 탭의 최적화, 내부 이름은 hs) ============================ */
+/* 코어마다 메인 1개와 부가 2개(종류와 레벨)를 입력한다. 레벨의 합이 그 코어의 강화 횟수(20이 되면 끝)이다.
+   입력 칸은 입력 탭과 분석 탭 두 곳에 있고 같은 값(S.values.HEXA_STAT)을 보여 주므로, 어느 쪽에서 고쳐도 다른 쪽이 따라온다.
+   계산은 파이썬(web_api.hexa_stat_prepare / hexa_stat_eval)이 한다. 스탯창에는 지금 헥사 스탯 효과가 이미 들어 있어서, 그 효과를 빼고 바꾼 배치의 효과를 더해 계산한다 */
+const HSN = () => S.hexaTables;
+S.hsEds = [];
+function hsNorm(v) {            // 저장된 값이 어떤 모양이든 코어 6개 x [종류, 레벨] 3개로 맞춘다 (레벨은 0~10의 정수)
+  const T = HSN(), out = [];
+  for (let i = 0; i < T.cores; i++) {
+    const c = Array.isArray(v) && Array.isArray(v[i]) ? v[i] : [];
+    out.push([0, 1, 2].map((s) => { const x = Array.isArray(c[s]) ? c[s] : []; const t = T.types.includes(x[0]) ? x[0] : ""; let lv = Math.round(Number(x[1])); if (!isFinite(lv)) lv = 0; return [t, Math.max(0, Math.min(10, lv))]; }));
+  }
+  return out;
+}
+const hsUsed = (c) => c.some(([t, l]) => t || l);
+const hsSum = (c) => c.reduce((a, [, l]) => a + l, 0);
+function hsCheck(cores) {       // 규칙 검사: 코어마다 오류 문구 목록, 부가 스탯 종류별 사용 개수
+  const T = HSN(), errs = cores.map(() => []), cnt = {}, mains = {};
+  T.types.forEach((t) => { cnt[t] = 0; });
+  cores.forEach((c, i) => {
+    if (!hsUsed(c)) return;
+    const sum = hsSum(c);
+    if (sum > T.upgrades) errs[i].push("레벨의 합(" + sum + ")이 강화 횟수 " + T.upgrades + "을 넘을 수 없어요.");
+    if (c.some(([t]) => !t)) errs[i].push("메인과 부가 스탯 종류를 모두 골라 주세요.");
+    const ts = c.map(([t]) => t).filter(Boolean);
+    if (new Set(ts).size < ts.length) errs[i].push("한 코어 안에서 같은 종류를 두 번 쓸 수 없어요 (메인과 부가도 서로 달라야 해요).");
+    if (c[0][0]) (mains[c[0][0]] = mains[c[0][0]] || []).push(i + 1);
+    for (const [t] of c.slice(1)) if (t) cnt[t]++;
+  });
+  for (const [t, a] of Object.entries(mains)) if (a.length > 1) for (const n of a) errs[n - 1].push("메인 스탯 종류가 겹쳐요: " + T.names[t] + " (코어 " + a.join(", ") + ")");
+  cores.forEach((c, i) => { for (const [t] of c.slice(1)) if (t && cnt[t] > T.cap && !errs[i].some((e) => e.includes("부가 스탯 " + T.names[t]))) errs[i].push("부가 스탯 " + T.names[t] + "은(는) 모든 코어에서 " + T.cap + "개까지만 쓸 수 있어요."); });
+  return { errs, cnt, n: errs.reduce((a, e) => a + e.length, 0) };
+}
+function hsSyncAll() { for (const e of S.hsEds) e.sync(); }
+function hsEditor() {
+  const T = HSN(), root = el("div", { class: "hscores" }), usage = el("div", { class: "hsusage" });
+  const rows = [];
+  const edit = (i, s, k, v) => { const cores = hsNorm(S.values.HEXA_STAT); cores[i][s][k] = v; setVal("HEXA_STAT", cores); };
+  for (let i = 0; i < T.cores; i++) {
+    const title = el("b", { text: "코어 " + (i + 1) }), badge = el("span", { class: "hsbadge" }), errBox = el("div");
+    const sels = [], lvs = [], slots = el("div", { class: "hsslots" });
+    ["메인", "부가 1", "부가 2"].forEach((lab, s) => {
+      const sl = el("select", { "aria-label": "코어 " + (i + 1) + " " + lab + " 종류" }, el("option", { value: "", text: "선택 안 함" }), ...T.types.map((t) => el("option", { value: t, text: T.names[t] })));
+      const lv = el("input", { class: "num", type: "number", min: "0", max: "10", step: "1", inputmode: "numeric", "aria-label": "코어 " + (i + 1) + " " + lab + " 레벨" });
+      sl.addEventListener("change", () => edit(i, s, 0, sl.value));
+      lv.addEventListener("input", () => { if (lv.value === "") { edit(i, s, 1, 0); return; } const n = Math.max(0, Math.min(10, Math.round(Number(lv.value)) || 0)); edit(i, s, 1, n); });
+      lv.addEventListener("change", () => hsSyncAll());
+      sels.push(sl); lvs.push(lv);
+      slots.append(el("div", { class: "hsslot" }, el("div", { class: "l", text: lab }), el("div", { class: "c" }, sl, el("span", { class: "hint", text: "Lv." }), lv)));
+    });
+    root.append(el("div", { class: "hscore" }, el("div", { class: "hschead" }, title, badge), slots, errBox));
+    rows.push({ sels, lvs, badge, errBox, box: root.lastChild });
+  }
+  const sync = () => {
+    const cores = hsNorm(S.values.HEXA_STAT), chk = hsCheck(cores);
+    rows.forEach((r, i) => {
+      const c = cores[i];
+      c.forEach(([t, l], s) => { r.sels[s].value = t; if (document.activeElement !== r.lvs[s]) r.lvs[s].value = String(l); });
+      const sum = hsSum(c), used = hsUsed(c);
+      r.badge.textContent = !used ? "비어 있음" : sum === T.upgrades ? "강화 " + sum + "/" + T.upgrades + " · 최적화 대상" : "강화 " + sum + "/" + T.upgrades + " · 그대로 둠";
+      r.badge.className = "hsbadge" + (used && sum === T.upgrades ? " opt" : "");
+      r.box.classList.toggle("empty", !used);
+      r.errBox.replaceChildren(...chk.errs[i].map((m) => el("div", { class: "hserr", role: "alert", text: m })));
+    });
+    usage.replaceChildren(...T.types.map((t) => el("span", { class: "hschip" + (chk.cnt[t] > T.cap ? " over" : chk.cnt[t] === T.cap ? " full" : ""), text: T.names[t] + " " + chk.cnt[t] + "/" + T.cap })));
+  };
+  const ed = { root: el("div", { class: "hsed" }, root, el("div", { class: "hsuse" }, el("div", { class: "lbl", text: "부가 스탯 사용 개수 (모든 코어 합계)" }), usage)), sync };
+  S.hsEds.push(ed); sync();
+  return ed;
+}
+const hsFp = (x) => (x >= 0 ? "+" : "") + x.toFixed(2) + "%";
+function hsSums(cores) {        // 코어 목록이 스탯창에 더하는 값 (방어율 무시는 곱연산)
+  const T = HSN(), d = {}; T.types.forEach((t) => { d[t] = 0; });
+  for (const c of cores) c.forEach(([t, l], s) => { if (!t || l <= 0) return; const v = (s === 0 ? T.main : T.sub)[t][l - 1]; if (t === "ign") d.ign = 100 - (100 - d.ign) * (100 - v) / 100; else d[t] += v; });
+  return d;
+}
+const hsKey = () => canon({ k: hexaInKey(), hs: hsNorm(S.values.HEXA_STAT), big: hexaChoice(S.hexaProbe && S.hexaProbe.key === hexaInKey() ? S.hexaProbe : null) });
+async function runHexaStat(ui) {
+  if (S.hstat && S.hstat.running) return;
+  const o0 = overrides(); delete o0.HEXA_STAT;
+  const ex0 = extraClean(), choice = hexaChoice(hexaProbeNow()); o0.BIG_COUNT = choice;
+  const key = hsKey(), cores = hsNorm(S.values.HEXA_STAT);
+  const st = S.hstat = { running: true, cancel: false, done: 0, N: 1 };
+  try {
+    const set = (a, b, c, d) => { S.py.globals.set("OVR_JSON", JSON.stringify(o0)); S.py.globals.set("EXTRA_JSON", JSON.stringify(extraForPy(ex0))); S.py.globals.set("CORES_JSON", JSON.stringify(cores)); if (d !== undefined) S.py.globals.set("LAYOUT_JSON", JSON.stringify(d)); };
+    const t0 = performance.now();
+    ui.progress(0, 1); await sleep0();
+    set(); const prep = JSON.parse(S.py.runPython("w.hexa_stat_prepare(OVR_JSON, EXTRA_JSON, CORES_JSON)"));
+    st.done = 1; st.N = 1 + prep.cands.length; ui.progress(st.done, st.N); await sleep0();
+    const evals = [];
+    for (const lay of prep.cands) {
+      if (st.cancel) throw new Error("cancel");
+      set(0, 0, 0, lay); const r = JSON.parse(S.py.runPython("w.hexa_stat_eval(OVR_JSON, EXTRA_JSON, CORES_JSON, LAYOUT_JSON)"));
+      evals.push({ lay, total: r.total }); st.done++; ui.progress(st.done, st.N); await sleep0();
+    }
+    evals.sort((a, b) => b.total - a.total);
+    st.res = { key, cores, base: prep.base, opt: prep.opt, evals, big: choice, ms: performance.now() - t0 };
+  } catch (e) { if (!(e && e.message === "cancel")) { st.error = String((e && e.message) || e); console.error(e); } }
+  st.running = false; ui.done();
+}
+function hsApply(res, lay) {    // 배치(바꿀 코어 순서대로 [메인, 부가1, 부가2] 종류)를 코어 목록에 적용한다
+  const cores = res.cores.map((c) => c.map((x) => x.slice()));
+  res.opt.forEach((ci, j) => { for (let s = 0; s < 3; s++) cores[ci][s][0] = lay[j][s]; });
+  return cores;
+}
+function renderHexaStat(pane) {
+  const T = HSN();
+  S.hsEds = S.hsEds.filter((e) => !e.pane);
+  const card = el("section", { class: "card hx hs" }, el("div", { class: "cardhead" }, el("h2", { text: "헥사 스탯" })));
+  card.append(el("p", { class: "sub2", text: "20강화를 마친 코어의 스탯 종류를 어떻게 바꾸면 총 데미지가 가장 오르는지 찾습니다. 종류를 바꿔도 각 칸의 레벨은 그대로입니다." }));
+  card.append(el("div", { class: "hxrow" }, el("span", { class: "chip", text: "시뮬레이션 1200초" }), el("span", { class: "chip", text: "풀도핑 (방무 노블 제외)" }), el("span", { class: "chip", text: "어센트 포함 모든 스킬에 적용" })));
+  const ed = hsEditor(); ed.pane = true;
+  card.append(el("div", { class: "lbl", text: "지금 헥사 스탯 (입력 탭과 같은 값이라 어느 쪽에서 고쳐도 됩니다)" }), ed.root);
+  const bigLi = el("li");
+  card.append(el("ul", { class: "hxul" },
+    el("li", { text: "이 화면의 계산은 입력 탭의 시뮬레이션 시간과 도핑 설정을 따르지 않고, 항상 시뮬레이션 1200초, 방무 노블 제외 풀도핑 상태로 합니다." }),
+    el("li", { text: "입력한 스탯창에는 지금 쓰는 헥사 스탯 효과가 이미 들어 있습니다. 그 효과를 먼저 빼고 바꾼 배치의 효과를 더해서 계산합니다." }),
+    bigLi,
+    el("li", { text: "레벨의 합이 20인 코어만 바꾸고, 나머지 코어는 지금 배치 그대로 둡니다. 코어 하나의 스탯 종류를 바꿀 때마다 1억 메소가 듭니다." })));
+  const runB = el("button", { class: "btn primary", type: "button" }, "최적 배치 계산"), cancelB = el("button", { class: "btn", type: "button", disabled: true }, "취소");
+  const bar = el("i"), prog = el("div", { class: "hxprog", "aria-hidden": "true" }, bar), msg = el("span", { class: "fnote", role: "status", "aria-live": "polite" });
+  card.append(el("div", { class: "hxrow" }, runB, cancelB, prog), msg);
+  const out = el("div", { class: "hx hxout hs" }); pane.append(card, out);
+  const bigText = () => { const ch = hexaChoice(S.hexaProbe && S.hexaProbe.key === hexaInKey() ? S.hexaProbe : null); bigLi.textContent = "극딜 횟수는 헥사 스킬 효율에서 고른 값(" + (ch == null ? "1200초 안에 시작하는 만큼" : ch + "회") + ")을 따르고, 어센트는 3회, 준극딜은 11회로 고정합니다. 그 밖의 입력(스킬 레벨, 링크, 시드링, 극딜 순서 등)은 입력 탭 값 그대로입니다."; };
+  const state = () => { const chk = hsCheck(hsNorm(S.values.HEXA_STAT)); const opt = hsNorm(S.values.HEXA_STAT).filter((c) => hsUsed(c) && hsSum(c) === T.upgrades && c.every(([t]) => t)).length; return { chk, opt }; };
+  const ui = { progress: (d, N) => { bar.style.width = (d / N * 100) + "%"; msg.textContent = d <= 1 ? "후보를 고르는 중" : "배치를 실제로 계산하는 중 " + (d - 1) + " / " + (N - 1); },
+    done: () => { runB.disabled = false; cancelB.disabled = true; if (S.hstat && S.hstat.error) msg.textContent = "계산하지 못했습니다: " + S.hstat.error; else if (S.hstat && S.hstat.cancel) msg.textContent = "취소했습니다"; refresh(); } };
+  runB.addEventListener("click", () => { const s = state(); if (s.chk.n || !s.opt) { refresh(); return; } runB.disabled = true; cancelB.disabled = false; bar.style.width = "0"; msg.textContent = "준비 중"; S.hstat = null; refresh(); runHexaStat(ui); });
+  cancelB.addEventListener("click", () => { if (S.hstat) S.hstat.cancel = true; });
+  const origSync = ed.sync; ed.sync = () => { origSync(); if (out.isConnected) refresh(); };
+  function refresh() {
+    bigText();
+    const s = state(), res = S.hstat && S.hstat.res, running = !!(S.hstat && S.hstat.running);
+    if (!running) {
+      if (s.chk.n) { runB.disabled = true; msg.textContent = "입력에 오류가 있어서 계산할 수 없어요. 위의 빨간 안내를 먼저 고쳐 주세요."; }
+      else if (!s.opt) { runB.disabled = true; msg.textContent = "바꿀 수 있는 코어가 없어요. 레벨의 합이 20이고 종류를 모두 고른 코어가 하나 이상 있어야 해요."; }
+      else { runB.disabled = false; if (!res) msg.textContent = "아직 계산하지 않았습니다. 버튼을 누르면 후보 40개를 실제 시뮬레이션으로 계산합니다 (수십 초)."; }
+    }
+    out.textContent = "";
+    if (!res) return;
+    const stale = res.key !== hsKey(), best = res.evals[0], better = best.total > res.base * (1 + 1e-9);
+    if (!running && !s.chk.n && s.opt) msg.textContent = "마지막 계산: 후보 " + res.evals.length + "개를 실제로 계산, " + fmt(res.ms / 1000, 1) + "초" + (stale ? " · 입력이나 극딜 횟수가 바뀌었습니다. 아래 결과는 이전 기준이니 다시 계산해 주세요" : "");
+    bar.style.width = "100%";
+    const c = el("section", { class: "card hx hs", style: stale ? "opacity:.6" : "" }, el("div", { class: "cardhead hxhead" }, el("h2", { text: "추천 배치" })));
+    out.append(c);
+    const lay = better ? hsApply(res, best.lay) : res.cores;
+    const nch = better ? res.opt.filter((ci, j) => best.lay[j].some((t, s2) => t !== res.cores[ci][s2][0])).length : 0;
+    c.append(el("div", { class: "hskpis" },
+      el("div", { class: "kpi" }, el("div", { class: "l", text: "지금 배치 총 데미지" }), el("div", { class: "v", text: fmtJo(res.base) }), el("div", { class: "d", text: "1200초 기준" })),
+      el("div", { class: "kpi" }, el("div", { class: "l", text: "추천 배치 총 데미지" }), el("div", { class: "v " + (better ? "up" : ""), text: fmtJo(better ? best.total : res.base) }), el("div", { class: "d", text: better ? hsFp((best.total / res.base - 1) * 100) + " (" + (better ? "+" : "") + fmt((best.total - res.base) / JO) + "조)" : "지금 배치가 가장 좋아요" })),
+      el("div", { class: "kpi" }, el("div", { class: "l", text: "바꾸는 코어" }), el("div", { class: "v", text: nch + "개" }), el("div", { class: "d", text: "필요한 메소 " + nch + "억" }))));
+    const cb = el("div", { class: "hscores hsres" });
+    res.cores.forEach((cur, i) => {
+      if (!hsUsed(cur)) return;
+      const isOpt = res.opt.includes(i), slots = el("div", { class: "hsslots" });
+      ["메인", "부가 1", "부가 2"].forEach((lab, s) => {
+        const a = cur[s], b = lay[i][s], ch = a[0] !== b[0];
+        slots.append(el("div", { class: "hsslot" + (ch ? " hsch" : "") }, el("div", { class: "l", text: lab }), el("div", { class: "v", text: (ch ? T.names[a[0]] + " → " : "") + T.names[b[0]] + " Lv." + b[1] })));
+      });
+      cb.append(el("div", { class: "hscore" }, el("div", { class: "hschead" }, el("b", { text: "코어 " + (i + 1) }), el("span", { class: "hsbadge", text: isOpt ? (lay[i].some((x, s) => x[0] !== cur[s][0]) ? "스탯 종류를 바꿔요" : "그대로 두는 게 좋아요") : "20강화가 아니라 그대로 둠" })), slots));
+    });
+    c.append(cb);
+    const s0 = hsSums(res.cores.filter(hsUsed)), s1 = hsSums(lay.filter(hsUsed));
+    const sm = el("table", {}, el("tr", {}, ...["스탯창에 더해지는 합계", "현재", "추천", "차이"].map((h) => el("th", { text: h }))));
+    for (const t of T.types) { const d = s1[t] - s0[t], u = t === "atk" || t === "stat" ? "" : "%"; sm.append(el("tr", {}, el("td", { text: T.names[t] }), el("td", { text: fmt(s0[t], 2).replace(/\.00$/, "") + u }), el("td", { text: fmt(s1[t], 2).replace(/\.00$/, "") + u }), el("td", { class: Math.abs(d) < 1e-9 ? "" : d > 0 ? "up" : "dn", text: (d > 0 ? "+" : "") + fmt(d, 2).replace(/\.00$/, "") + u }))); }
+    c.append(el("div", { class: "hxt" }, sm));
+    const alts = res.evals.slice(1, 4).filter((x) => x.total > res.base);
+    c.append(el("div", { class: "ruleintro" }, el("div", { class: "subhead", text: "이 결과는 어떻게 구했나요?" }),
+      el("ul", {}, el("li", { text: "스탯 종류마다 총 데미지에 주는 영향을 먼저 재서 후보 배치를 추리고, 그중 가장 좋아 보이는 " + res.evals.length + "개를 실제 시뮬레이션으로 계산해 가장 높은 것을 골랐습니다. 위의 증가율은 모두 실제 시뮬레이션 값입니다." }),
+        el("li", { text: "각 칸의 레벨은 그대로 두고 종류만 바꿉니다. 한 코어 안에서는 종류가 겹치지 않고, 메인 종류는 코어끼리 겹치지 않으며, 같은 종류의 부가 스탯은 모든 코어에서 " + T.cap + "개까지만 쓸 수 있습니다." }),
+        alts.length ? el("li", { text: "비슷한 대안: " + alts.map((x, i) => (i + 2) + "위 " + hsFp((x.total / res.base - 1) * 100)).join(", ") + ". 1위와 차이가 작으면 어느 쪽을 써도 거의 같습니다." }) : null)));
+  }
+  setTimeout(async () => { await sleep0(); if (!out.isConnected) return; try { hexaProbeNow(); } catch (e) { console.error(e); } refresh(); }, 0);
+  refresh();
 }
 
 /* ============================ 키 입력 수 (분석 탭, 내부 이름은 keys) ============================ */
@@ -2198,7 +2441,7 @@ function senseLine(parent, L, fmtX, ymode) {
 const HEXA_HAMMER = "해머+리볼빙 캐논 마스터리";
 const HEXA_CORE = { 스킬: "스킬 코어", "3rd": "3rd 스킬 코어", 마스터리: "마스터리 코어", 강화: "강화 코어", 공용: "공용 코어", 직업군: "직업군 공용 코어" };
 S.hexaIn = (() => { const v = store.get("blaster-dpm:hexa-in"); return { P: "3000", E: "", G: "3", ob: "piece", cb: "piece", gb: "piece", rb: "piece", big: "11", ...(v && typeof v === "object" ? v : {}) }; })();
-const hexaInKey = () => { const o = { ...overrides() }; for (const k of ["SIM_TIME", "t_0", "t_n", "DOPING_ON", "ASCENT_DOPING_ON", ...(S.defaults.NOBLE_PASSIVE ? [] : ["NOBLE_CRIT", "NOBLE_DAMAGE", "NOBLE_BOSS", "NOBLE_IGNORE"]), "ASCENT_USES", "BIG_COUNT", "MINI_COUNT"]) delete o[k]; return canon({ o, ex: extraClean() }); };
+const hexaInKey = () => { const o = { ...overrides() }; for (const k of ["HEXA_STAT", "SIM_TIME", "t_0", "t_n", "DOPING_ON", "ASCENT_DOPING_ON", ...(S.defaults.NOBLE_PASSIVE ? [] : ["NOBLE_CRIT", "NOBLE_DAMAGE", "NOBLE_BOSS", "NOBLE_IGNORE"]), "ASCENT_USES", "BIG_COUNT", "MINI_COUNT"]) delete o[k]; return canon({ o, ex: extraClean() }); };
 /* 지금 입력(쿨감 등)으로 극딜이 시작하는 시각을 구해 12극이 1200초 안에 가능한지 알아낸다 */
 function hexaProbeNow() {
   const k = hexaInKey(); if (S.hexaProbe && S.hexaProbe.key === k) return S.hexaProbe;
