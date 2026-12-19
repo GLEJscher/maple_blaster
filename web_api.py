@@ -280,17 +280,10 @@ GROUPS = [
 # 구역 맨 위에 보여 줄 설명 (제목, 문단 목록, 번호 목록, 마지막 문단과 글머리 목록)
 GROUP_INTROS = {
     "헥사 스탯": {
-        "head": "헥사 스탯은 어떻게 입력하나요?",
-        "paras": ["코어마다 메인 스탯 1개와 부가 스탯 2개의 종류와 레벨을 입력합니다. 지금 쓰는 헥사 스탯을 그대로 적어 주세요. 넥슨 API로 한꺼번에 불러오면 자동으로 채워집니다. 입력한 값은 분석 탭의 \"헥사 스탯\"에서 최적 배치를 찾는 데 쓰이고, DPM 계산에는 쓰이지 않습니다(스탯창 스펙에 이미 들어 있기 때문입니다).",
-                  "분석 탭의 \"헥사 스탯\"에도 같은 입력 칸이 있어서, 어느 쪽에서 고쳐도 다른 쪽이 같이 바뀝니다."],
-        "steps_head": "입력 규칙",
-        "steps": ["한 코어 안에서 메인과 부가 스탯의 종류는 서로 달라야 합니다.",
-                  "메인 스탯의 종류는 코어끼리 겹칠 수 없습니다.",
-                  "같은 종류의 부가 스탯은 모든 코어를 통틀어 2개까지만 쓸 수 있습니다.",
-                  "레벨은 한 칸에 최대 10이고, 한 코어의 레벨 합이 그 코어의 강화 횟수(최대 20)입니다."],
-        "both_head": "참고",
-        "both": ["코어는 6개까지 입력할 수 있고, 지금은 4개까지 개방할 수 있습니다. 쓰지 않는 코어는 비워 두세요(기본값).",
-                 "레벨의 합이 20인 코어만 최적화로 스탯 종류를 바꿀 수 있습니다. 바꿔도 각 칸의 레벨은 그대로입니다."],
+        "head": "헥사 스탯 입력",
+        "paras": ["지금 쓰는 헥사 스탯을 그대로 적어 주세요. 넥슨 API로 한꺼번에 불러오면 자동으로 채워집니다. 입력한 값은 분석 탭의 \"헥사 스탯\"에서 최적 배치를 찾는 데 쓰이고, DPM 계산에는 쓰이지 않습니다(스탯창 스펙에 이미 들어 있기 때문입니다).",
+                  "분석 탭의 \"헥사 스탯\"에도 같은 입력 칸이 있어서, 어느 쪽에서 고쳐도 다른 쪽이 같이 바뀝니다.",
+                  "레벨의 합이 20인 코어만 최적화로 스탯 종류를 바꿀 수 있습니다."],
     },
     "규칙": {
         "head": "극딜/준극딜은 언제 시작하나요?",
@@ -893,6 +886,13 @@ def hexa_stat_tables():
             "cores": HEXA_STAT_CORES, "upgrades": HEXA_STAT_UPGRADES, "cap": HEXA_STAT_SUB_CAP}
 
 
+def _hs_basis(overrides):
+    """헥사 스탯 계산의 기준: 시뮬레이션 시간만 1200초로 고정하고, 도핑, 극딜/준극딜 횟수, 어센트 횟수 등 나머지는 입력 그대로 쓴다."""
+    d = dict(overrides)
+    d["SIM_TIME"] = HEXA_TIME
+    return d
+
+
 def _hs_ns(ov):
     key = json.dumps(ov, sort_keys=True, default=str)
     if key not in _hs_ns_cache:
@@ -934,7 +934,7 @@ def _hs_split(cores):
 
 def hexa_stat_prepare(overrides_json="{}", extra_json="{}", cores_json="[]"):
     """현재 배치를 기준으로 민감도를 재고, 근사값이 높은 후보 배치를 추려서 돌려준다. 실제 총 데미지는 hexa_stat_eval이 한 배치씩 계산한다."""
-    ov = hexa_basis(json.loads(overrides_json or "{}"))
+    ov = _hs_basis(json.loads(overrides_json or "{}"))
     cores = json.loads(cores_json)
     ns = _hs_ns(ov)
     CI = ns["CharaInfo"]
@@ -959,7 +959,7 @@ def hexa_stat_prepare(overrides_json="{}", extra_json="{}", cores_json="[]"):
 
     def val(t, slot, lv):
         return sens[t] * (HEXA_STAT_MAIN if slot == 0 else HEXA_STAT_SUB)[t][lv - 1] if lv > 0 else 0.0
-    L, NC = 4, 40
+    L, NC = 8, 40
     states = {(frozenset(mains_fixed), tuple(cnt0)): [(0.0, ())]}
     for i in opt:
         (_, ml), (_, l1), (_, l2) = cores[i]
@@ -985,13 +985,21 @@ def hexa_stat_prepare(overrides_json="{}", extra_json="{}", cores_json="[]"):
         states = nxt
     allc = [x for lst in states.values() for x in lst]
     allc.sort(key=lambda x: -x[0])
-    cands = [[list(t) for t in path] for _, path in allc[:NC]]
+    cands, seen = [], set()
+    for _, path in allc:                      # 레벨이 같은 두 부가 칸의 종류만 서로 바뀐 배치는 같은 배치라서 하나만 남긴다
+        key = tuple((m, tuple(sorted([(a, cores[i][1][1]), (b, cores[i][2][1])]))) for i, (m, a, b) in zip(opt, path))
+        if key in seen:
+            continue
+        seen.add(key)
+        cands.append([list(t) for t in path])
+        if len(cands) >= NC:
+            break
     return json.dumps({"base": base, "sens": sens, "opt": opt, "cands": cands}, ensure_ascii=False)
 
 
 def hexa_stat_eval(overrides_json="{}", extra_json="{}", cores_json="[]", layout_json="[]"):
     """고른 배치(바꿀 코어 순서대로 [메인, 부가1, 부가2] 종류)의 총 데미지. 현재 헥사 스탯 효과를 빼고 바꾼 효과를 더해서 계산한다."""
-    ov = hexa_basis(json.loads(overrides_json or "{}"))
+    ov = _hs_basis(json.loads(overrides_json or "{}"))
     cores = json.loads(cores_json)
     layout = json.loads(layout_json)
     ns = _hs_ns(ov)

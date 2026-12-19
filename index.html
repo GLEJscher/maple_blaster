@@ -1864,11 +1864,11 @@ function hsSums(cores) {        // 코어 목록이 스탯창에 더하는 값 (
   for (const c of cores) c.forEach(([t, l], s) => { if (!t || l <= 0) return; const v = (s === 0 ? T.main : T.sub)[t][l - 1]; if (t === "ign") d.ign = 100 - (100 - d.ign) * (100 - v) / 100; else d[t] += v; });
   return d;
 }
-const hsKey = () => canon({ k: hexaInKey(), hs: hsNorm(S.values.HEXA_STAT), big: hexaChoice(S.hexaProbe && S.hexaProbe.key === hexaInKey() ? S.hexaProbe : null) });
+const hsKey = () => { const o = { ...overrides() }; for (const k of ["SIM_TIME", "t_0", "t_n"]) delete o[k]; return canon({ o, ex: extraClean(), hs: hsNorm(S.values.HEXA_STAT) }); };      // 시뮬레이션 시간만 고정이라 나머지 입력이 바뀌면 이전 결과가 낡은 것이 된다
 async function runHexaStat(ui) {
   if (S.hstat && S.hstat.running) return;
   const o0 = overrides(); delete o0.HEXA_STAT;
-  const ex0 = extraClean(), choice = hexaChoice(hexaProbeNow()); o0.BIG_COUNT = choice;
+  const ex0 = extraClean();
   const key = hsKey(), cores = hsNorm(S.values.HEXA_STAT);
   const st = S.hstat = { running: true, cancel: false, done: 0, N: 1 };
   try {
@@ -1884,7 +1884,7 @@ async function runHexaStat(ui) {
       evals.push({ lay, total: r.total }); st.done++; ui.progress(st.done, st.N); await sleep0();
     }
     evals.sort((a, b) => b.total - a.total);
-    st.res = { key, cores, base: prep.base, opt: prep.opt, evals, big: choice, ms: performance.now() - t0 };
+    st.res = { key, cores, base: prep.base, opt: prep.opt, evals, ms: performance.now() - t0 };
   } catch (e) { if (!(e && e.message === "cancel")) { st.error = String((e && e.message) || e); console.error(e); } }
   st.running = false; ui.done();
 }
@@ -1898,20 +1898,17 @@ function renderHexaStat(pane) {
   S.hsEds = S.hsEds.filter((e) => !e.pane);
   const card = el("section", { class: "card hx hs" }, el("div", { class: "cardhead" }, el("h2", { text: "헥사 스탯" })));
   card.append(el("p", { class: "sub2", text: "20강화를 마친 코어의 스탯 종류를 어떻게 바꾸면 총 데미지가 가장 오르는지 찾습니다. 종류를 바꿔도 각 칸의 레벨은 그대로입니다." }));
-  card.append(el("div", { class: "hxrow" }, el("span", { class: "chip", text: "시뮬레이션 1200초" }), el("span", { class: "chip", text: "풀도핑 (방무 노블 제외)" }), el("span", { class: "chip", text: "어센트 포함 모든 스킬에 적용" })));
+  card.append(el("div", { class: "hxrow" }, el("span", { class: "chip", text: "시뮬레이션 1200초 고정" }), el("span", { class: "chip", text: "그 밖의 조건은 입력 탭 값" }), el("span", { class: "chip", text: "어센트 포함 모든 스킬에 적용" })));
   const ed = hsEditor(); ed.pane = true;
   card.append(el("div", { class: "lbl", text: "지금 헥사 스탯 (입력 탭과 같은 값이라 어느 쪽에서 고쳐도 됩니다)" }), ed.root);
-  const bigLi = el("li");
   card.append(el("ul", { class: "hxul" },
-    el("li", { text: "이 화면의 계산은 입력 탭의 시뮬레이션 시간과 도핑 설정을 따르지 않고, 항상 시뮬레이션 1200초, 방무 노블 제외 풀도핑 상태로 합니다." }),
+    el("li", { text: "이 화면의 계산은 입력 탭의 시뮬레이션 시간을 따르지 않고 항상 시뮬레이션 1200초로 합니다. 도핑, 극딜/준극딜 횟수, 어센트 횟수 등 나머지 조건은 모두 입력 탭의 값을 그대로 따릅니다." }),
     el("li", { text: "입력한 스탯창에는 지금 쓰는 헥사 스탯 효과가 이미 들어 있습니다. 그 효과를 먼저 빼고 바꾼 배치의 효과를 더해서 계산합니다." }),
-    bigLi,
     el("li", { text: "레벨의 합이 20인 코어만 바꾸고, 나머지 코어는 지금 배치 그대로 둡니다. 코어 하나의 스탯 종류를 바꿀 때마다 1억 메소가 듭니다." })));
   const runB = el("button", { class: "btn primary", type: "button" }, "최적 배치 계산"), cancelB = el("button", { class: "btn", type: "button", disabled: true }, "취소");
   const bar = el("i"), prog = el("div", { class: "hxprog", "aria-hidden": "true" }, bar), msg = el("span", { class: "fnote", role: "status", "aria-live": "polite" });
   card.append(el("div", { class: "hxrow" }, runB, cancelB, prog), msg);
   const out = el("div", { class: "hx hxout hs" }); pane.append(card, out);
-  const bigText = () => { const ch = hexaChoice(S.hexaProbe && S.hexaProbe.key === hexaInKey() ? S.hexaProbe : null); bigLi.textContent = "극딜 횟수는 헥사 스킬 효율에서 고른 값(" + (ch == null ? "1200초 안에 시작하는 만큼" : ch + "회") + ")을 따르고, 어센트는 3회, 준극딜은 11회로 고정합니다. 그 밖의 입력(스킬 레벨, 링크, 시드링, 극딜 순서 등)은 입력 탭 값 그대로입니다."; };
   const state = () => { const chk = hsCheck(hsNorm(S.values.HEXA_STAT)); const opt = hsNorm(S.values.HEXA_STAT).filter((c) => hsUsed(c) && hsSum(c) === T.upgrades && c.every(([t]) => t)).length; return { chk, opt }; };
   const ui = { progress: (d, N) => { bar.style.width = (d / N * 100) + "%"; msg.textContent = d <= 1 ? "후보를 고르는 중" : "배치를 실제로 계산하는 중 " + (d - 1) + " / " + (N - 1); },
     done: () => { runB.disabled = false; cancelB.disabled = true; if (S.hstat && S.hstat.error) msg.textContent = "계산하지 못했습니다: " + S.hstat.error; else if (S.hstat && S.hstat.cancel) msg.textContent = "취소했습니다"; refresh(); } };
@@ -1919,7 +1916,6 @@ function renderHexaStat(pane) {
   cancelB.addEventListener("click", () => { if (S.hstat) S.hstat.cancel = true; });
   const origSync = ed.sync; ed.sync = () => { origSync(); if (out.isConnected) refresh(); };
   function refresh() {
-    bigText();
     const s = state(), res = S.hstat && S.hstat.res, running = !!(S.hstat && S.hstat.running);
     if (!running) {
       if (s.chk.n) { runB.disabled = true; msg.textContent = "입력에 오류가 있어서 계산할 수 없어요. 위의 빨간 안내를 먼저 고쳐 주세요."; }
@@ -1928,11 +1924,13 @@ function renderHexaStat(pane) {
     }
     out.textContent = "";
     if (!res) return;
-    const stale = res.key !== hsKey(), best = res.evals[0], better = best.total > res.base * (1 + 1e-9);
-    if (!running && !s.chk.n && s.opt) msg.textContent = "마지막 계산: 후보 " + res.evals.length + "개를 실제로 계산, " + fmt(res.ms / 1000, 1) + "초" + (stale ? " · 입력이나 극딜 횟수가 바뀌었습니다. 아래 결과는 이전 기준이니 다시 계산해 주세요" : "");
+    const stale = res.key !== hsKey(), tops = res.evals.filter((x) => x.total > res.base * (1 + 1e-9)).slice(0, 5), pick = Math.min(res.pick || 0, Math.max(0, tops.length - 1)), best = tops.length ? tops[pick] : res.evals[0], better = tops.length > 0;
+    if (!running && !s.chk.n && s.opt) msg.textContent = "마지막 계산: 후보 " + res.evals.length + "개를 실제로 계산, " + fmt(res.ms / 1000, 1) + "초" + (stale ? " · 입력이 바뀌었습니다. 아래 결과는 이전 기준이니 다시 계산해 주세요" : "");
     bar.style.width = "100%";
     const c = el("section", { class: "card hx hs", style: stale ? "opacity:.6" : "" }, el("div", { class: "cardhead hxhead" }, el("h2", { text: "추천 배치" })));
     out.append(c);
+    if (tops.length > 1) c.append(el("div", { class: "hxrow" }, el("span", { class: "fnote", text: "순위 보기" }), el("span", { class: "seg", role: "group", "aria-label": "추천 순위" },
+      ...tops.map((x, i) => el("button", { type: "button", "aria-pressed": String(i === pick), onclick: () => { res.pick = i; refresh(); } }, (i + 1) + "위 " + hsFp((x.total / res.base - 1) * 100))))));
     const lay = better ? hsApply(res, best.lay) : res.cores;
     const nch = better ? res.opt.filter((ci, j) => best.lay[j].some((t, s2) => t !== res.cores[ci][s2][0])).length : 0;
     c.append(el("div", { class: "hskpis" },
@@ -1954,13 +1952,11 @@ function renderHexaStat(pane) {
     const sm = el("table", {}, el("tr", {}, ...["스탯창에 더해지는 합계", "현재", "추천", "차이"].map((h) => el("th", { text: h }))));
     for (const t of T.types) { const d = s1[t] - s0[t], u = t === "atk" || t === "stat" ? "" : "%"; sm.append(el("tr", {}, el("td", { text: T.names[t] }), el("td", { text: fmt(s0[t], 2).replace(/\.00$/, "") + u }), el("td", { text: fmt(s1[t], 2).replace(/\.00$/, "") + u }), el("td", { class: Math.abs(d) < 1e-9 ? "" : d > 0 ? "up" : "dn", text: (d > 0 ? "+" : "") + fmt(d, 2).replace(/\.00$/, "") + u }))); }
     c.append(el("div", { class: "hxt" }, sm));
-    const alts = res.evals.slice(1, 4).filter((x) => x.total > res.base);
     c.append(el("div", { class: "ruleintro" }, el("div", { class: "subhead", text: "이 결과는 어떻게 구했나요?" }),
       el("ul", {}, el("li", { text: "스탯 종류마다 총 데미지에 주는 영향을 먼저 재서 후보 배치를 추리고, 그중 가장 좋아 보이는 " + res.evals.length + "개를 실제 시뮬레이션으로 계산해 가장 높은 것을 골랐습니다. 위의 증가율은 모두 실제 시뮬레이션 값입니다." }),
         el("li", { text: "각 칸의 레벨은 그대로 두고 종류만 바꿉니다. 한 코어 안에서는 종류가 겹치지 않고, 메인 종류는 코어끼리 겹치지 않으며, 같은 종류의 부가 스탯은 모든 코어에서 " + T.cap + "개까지만 쓸 수 있습니다." }),
-        alts.length ? el("li", { text: "비슷한 대안: " + alts.map((x, i) => (i + 2) + "위 " + hsFp((x.total / res.base - 1) * 100)).join(", ") + ". 1위와 차이가 작으면 어느 쪽을 써도 거의 같습니다." }) : null)));
+        tops.length > 1 ? el("li", { text: "위의 순위 버튼으로 2위 이하 배치도 볼 수 있습니다. 1위와 증가율 차이가 작으면 어느 쪽을 써도 거의 같으니, 바꾸는 코어가 적은 쪽을 고르면 메소를 아낄 수 있습니다." }) : null)));
   }
-  setTimeout(async () => { await sleep0(); if (!out.isConnected) return; try { hexaProbeNow(); } catch (e) { console.error(e); } refresh(); }, 0);
   refresh();
 }
 
