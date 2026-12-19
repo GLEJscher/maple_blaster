@@ -209,6 +209,10 @@ html.no-hl .field.changed .num,html.no-hl .field.changed .txt,html.no-hl .field.
 .subtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .stab{border:1px solid var(--ring);background:var(--surface);color:var(--ink2);padding:6px 14px;border-radius:999px;cursor:pointer;font-weight:600;font-family:inherit;font-size:inherit}
 .stab[aria-selected=true]{background:var(--accent-wash);border-color:var(--accent);color:var(--ink)}
+.agroups{display:flex;width:max-content;max-width:100%;border:1px solid var(--ring);border-radius:999px;padding:3px;background:var(--surface);margin:0 0 10px}
+.agrp{border:0;background:transparent;color:var(--ink2);padding:6px 18px;border-radius:999px;cursor:pointer;font-weight:700;font-family:inherit;font-size:inherit}
+.agrp[aria-selected=true]{background:var(--accent);color:var(--accent-ink)}
+.agrp:focus-visible,.stab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .apane[hidden]{display:none}
 .tl svg{width:100%;height:auto;display:block}.tl .tlh{font:700 calc(11.5px*var(--fs,1)) var(--ui);fill:var(--ink)}.tl .tll{font:500 calc(11px*var(--fs,1)) var(--ui);fill:var(--ink2)}
 .pconf{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-wash)}
@@ -1682,11 +1686,23 @@ function renderAnalysis() {
     el("div", { class: "kpi" }, el("div", { class: "l", text: "DPM" }), el("div", { class: "v", text: fmtJo(perMin, 1) })),
     el("div", { class: "kpi" }, el("div", { class: "l", text: "공격 횟수" }), el("div", { class: "v", text: fmt(r.skills.reduce((a, s) => a + s.count, 0), 0) + "회" })));
   const paneSum = el("div", { class: "apane" }), paneTl = el("div", { class: "apane" }), paneSens = el("div", { class: "apane" }), paneHexa = el("div", { class: "apane" }), paneKeys = el("div", { class: "apane" });
-  const PANES = ["sum", "tl", "sens", "hexa", "keys"];
-  const tabBtns = [["sum", "스킬·데미지"], ["tl", "버프·스킬 타임라인"], ["sens", "스탯 효율"], ["hexa", "헥사 스킬 효율"], ["keys", "키 입력 수"]].map(([k, t]) => el("button", { class: "stab", type: "button", role: "tab", onclick: () => showPane(k) }, t));
+  /* 분석 화면은 두 묶음으로 나눈다. "결과"는 입력을 바꾸면 자동으로 갱신되는 화면, "비교·최적화"는 버튼을 눌러 계산하는 화면이다.
+     새 화면을 만들면 TAB_DEFS에 한 줄 추가하고 g(묶음)만 정하면 된다. 마지막에 보던 화면은 브라우저에 기억한다 */
+  const AGROUPS = { res: "결과", opt: "비교·최적화" };
+  const TAB_DEFS = [["sum", "스킬·데미지", "res"], ["tl", "버프·스킬 타임라인", "res"], ["keys", "키 입력 수", "res"], ["sens", "스탯 효율", "opt"], ["hexa", "헥사 스킬 효율", "opt"]];
+  const PANES = TAB_DEFS.map((d) => d[0]);
+  const saved = store.get("blaster-dpm:atab-v1");
+  if (!S.aPane && saved && PANES.includes(saved.k)) S.aPane = saved.k;
+  const tabBtns = TAB_DEFS.map(([k, t]) => el("button", { class: "stab", type: "button", role: "tab", onclick: () => showPane(k) }, t));
+  const grpBtns = Object.entries(AGROUPS).map(([g, t]) => el("button", { class: "agrp", type: "button", role: "tab", onclick: () => showGroup(g) }, t));
+  const grpOf = (k) => TAB_DEFS.find((d) => d[0] === k)[2];
+  const lastOf = {};      // 묶음마다 마지막에 보던 화면
+  const showGroup = (g) => { const cur = S.aPane; showPane(grpOf(cur) === g ? cur : (lastOf[g] || TAB_DEFS.find((d) => d[2] === g)[0])); };
   const showPane = (k) => {
-    S.aPane = k;
-    tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(PANES[i] === k)));
+    S.aPane = k; store.set("blaster-dpm:atab-v1", { k });
+    const g = grpOf(k); lastOf[g] = k;
+    tabBtns.forEach((b, i) => { b.hidden = TAB_DEFS[i][2] !== g; b.setAttribute("aria-selected", String(PANES[i] === k)); });
+    grpBtns.forEach((b, i) => b.setAttribute("aria-selected", String(Object.keys(AGROUPS)[i] === g)));
     paneSum.hidden = k !== "sum"; paneTl.hidden = k !== "tl"; paneSens.hidden = k !== "sens"; paneHexa.hidden = k !== "hexa"; paneKeys.hidden = k !== "keys";
     if (k === "sens" && !paneSens.firstChild) renderSensitivity(paneSens);
     if (k === "hexa" && !paneHexa.firstChild) renderHexa(paneHexa);
@@ -1696,7 +1712,7 @@ function renderAnalysis() {
       paneTl.append(c); renderTimeline(c, r);
     }
   };
-  root.append(el("div", { class: "subtabs", role: "tablist", "aria-label": "분석 화면" }, tabBtns), paneSum, paneTl, paneSens, paneHexa, paneKeys);
+  root.append(el("div", { class: "agroups", role: "tablist", "aria-label": "분석 묶음" }, grpBtns), el("div", { class: "subtabs", role: "tablist", "aria-label": "분석 화면" }, tabBtns), paneSum, paneTl, paneSens, paneHexa, paneKeys);
   paneSum.append(kpis);
   for (const card of ANALYSES) {
     const c = el("section", { class: "card" }, el("div", { class: "cardhead" }, el("h2", { text: card.title })), el("p", { class: "sub2", text: card.sub(r) }));
